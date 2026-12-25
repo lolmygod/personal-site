@@ -46,10 +46,10 @@ void main(){
     vec2 rel = p - m;
     float r2 = dot(rel, rel);
     // 鼠标涡流：高斯衰减旋转角，连续平滑无断裂
-    float swirl = 2.1 * exp(-r2 * 4.5);
+    float swirl = 1.5 * exp(-r2 * 38.0);
     float cs = cos(swirl), sn = sin(swirl);
     vec2 wp = m + mat2(cs, -sn, sn, cs) * rel;
-    wp += m * 0.22;
+    // 不做全局平移，涡流严格限制在指尖局部
     // 双层域扭曲 fbm（iq 式）：产生大团块与团块内部的翻卷纹理
     vec2 q = vec2(fbm(wp * 1.35 + vec2(0.0, t)), fbm(wp * 1.35 + vec2(5.2, 1.3 - t * 0.8)));
     vec2 r = vec2(fbm(wp * 1.35 + q * 3.2 + vec2(1.7, 9.2) + t * 0.55), fbm(wp * 1.35 + q * 3.2 + vec2(8.3, 2.8) - t * 0.45));
