@@ -40,38 +40,35 @@ void main(){
   float spreadMask = smoothstep(xReach - 0.32, xReach + 0.32, uv.x);
   float galleryFlow = gSmooth * spreadMask;
   if (u_bg.b > 0.5) {
-    // 亮色海洋：左浅滩托字、右侧与下方大片深海蓝，缓慢涌浪宁静流动
-    float t = u_time * 0.05;
-    float py = u_scroll * 0.00008;
-    vec2 drift = p;
-    drift.x += t * 0.30;
-    drift.y += sin(drift.x * 1.2 + t) * 0.12 + py;
-    vec2 q = vec2(fbm(drift * 0.75 + vec2(t * 0.25, -t * 0.2)), fbm(drift * 0.75 + vec2(5.2, 1.3 - t * 0.2)));
-    float f = fbm(drift * 1.0 + q * 1.2);
-    float sea1 = smoothstep(0.22, 0.62, f);
-    float deep = smoothstep(0.45, 0.78, f);
-    float swell = smoothstep(0.54, 0.68, f) * (1.0 - smoothstep(0.68, 0.82, f));
-    vec3 shallow = vec3(0.84, 0.93, 1.0);
-    vec3 midSea  = vec3(0.34, 0.65, 0.98);
-    vec3 deepSea = vec3(0.15, 0.46, 0.92);
-    // 右侧与下半屏渐深（海平面向远方铺开）
-    float horizon = mix(0.45, 1.0, smoothstep(0.25, 0.95, uv.x)) * mix(0.85, 1.15, 1.0 - uv.y);
-    vec3 sea = mix(shallow, midSea, clamp(sea1 * 0.95, 0.0, 1.0));
-    sea = mix(sea, deepSea, deep * 0.68 * horizon);
-    sea = mix(sea, vec3(0.90, 0.96, 1.0), swell * 0.18);
-    float ripple = exp(-md * 2.6);
-    sea = mix(sea, deepSea, ripple * 0.08);
-    // 左侧文字区只收深蓝分量，保留浅蓝海水感同时确保灰字高对比
-    float textDeepCalm = mix(0.25, 1.0, smoothstep(0.36, 0.82, uv.x));
-    sea = mix(mix(shallow, midSea, sea1 * 0.14), sea, textDeepCalm);
-    float scrollCalm = mix(1.0, 0.92, clamp(u_scroll / 900.0, 0.0, 1.0));
-    vec3 col = mix(u_bg, sea, scrollCalm);
-    // 展廊毛玻璃背后透出的冰蓝流带
-    float lBandY1 = uv.y + 0.06 * sin(uv.x * 3.0 + t * 2.0) - (0.40 + 0.03 * sin(t));
-    float lBandY2 = uv.y + 0.05 * sin(uv.x * 2.4 - t * 1.6) - 0.14;
-    float lb1 = exp(-(lBandY1 / 0.11) * (lBandY1 / 0.11));
-    float lb2 = exp(-(lBandY2 / 0.075) * (lBandY2 / 0.075));
-    col = mix(col, vec3(0.22, 0.55, 1.0), clamp(lb1 * 0.45 + lb2 * 0.22, 0.0, 0.85) * galleryFlow);
+    // 锐利波浪海洋：蓝白相间、清晰波峰白沫、蓝面积约一半
+    float t = u_time * 0.28;
+    p.y += u_scroll * 0.00016;
+    float sx1 = (p.x - m.x) * 1.6;
+    float gauss = exp(-sx1 * sx1);
+    float mPull = clamp(m.y - p.y, -0.18, 0.18) * gauss;
+    float warp = (noise(vec2(p.x * 1.6 - t * 0.6, p.y * 2.0)) - 0.5) * 0.65 + mPull;
+    // 三层叠浪相位（不同倾角与波距）
+    float ph1 = uv.y * 13.0 + uv.x * 5.2 + warp * 3.4 - t * 2.1;
+    float ph2 = uv.y * 23.0 - uv.x * 7.4 + warp * 2.6 - t * 2.8;
+    float ph3 = uv.y * 37.0 + uv.x * 11.0 + warp * 2.0 - t * 3.6;
+    float w1 = sin(ph1) * 0.72 + sin(ph2) * 0.28;
+    float aa = 0.022;
+    float blueBand = smoothstep(-0.08 - aa, -0.08 + aa, w1);
+    // 波腹深浅折面（像锐利丝绸/浪尖切面）
+    float facet = clamp((w1 + 0.08) / 1.1, 0.0, 1.0);
+    vec3 deepB = vec3(0.17, 0.50, 0.92);
+    vec3 midB  = vec3(0.33, 0.67, 1.0);
+    vec3 blueCol = mix(midB, deepB, facet * 0.65);
+    // 波峰处一道锐利白沫亮线（用平方不用 pow 防负数 NaN）
+    float cd = (w1 - 0.12) / 0.028;
+    float crest = exp(-cd * cd);
+    // 白浪底：带极淡次波纹层次
+    float subWave = sin(ph3) * 0.5 + 0.5;
+    vec3 whiteCol = mix(vec3(0.91, 0.96, 1.0), vec3(0.99, 0.995, 1.0), subWave);
+    vec3 col = mix(whiteCol, blueCol, blueBand);
+    col = mix(col, vec3(1.0), crest * blueBand * 0.9);
+    // 展廊毛玻璃背后蓝带（保持锐利透蓝）
+    col = mix(col, midB, galleryFlow * 0.18);
     gl_FragColor = vec4(col, 1.0);
     return;
   }

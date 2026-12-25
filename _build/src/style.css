@@ -2209,3 +2209,8 @@ h1 {
 }
 
 [data-theme="light"] .hero .intro,[data-theme="light"] .now-line,html:not([data-theme="dark"]) .hero .intro,html:not([data-theme="dark"]) .now-line{color:#525257}
+
+.hero .intro,.now-line{border-radius:980px;padding:4px 12px;margin-left:-12px}
+[data-theme="light"] .hero .intro,[data-theme="light"] .now-line,html:not([data-theme="dark"]) .hero .intro,html:not([data-theme="dark"]) .now-line{background-color:rgba(255,255,255,.80);backdrop-filter:blur(10px) saturate(1.4)}
+
+[data-theme="light"] .stats-bar,html:not([data-theme="dark"]) .stats-bar{background-color:rgba(255,255,255,.52)}
