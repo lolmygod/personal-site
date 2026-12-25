@@ -40,35 +40,42 @@ void main(){
   float spreadMask = smoothstep(xReach - 0.32, xReach + 0.32, uv.x);
   float galleryFlow = gSmooth * spreadMask;
   if (u_bg.b > 0.5) {
-    
-    p.y += u_scroll * 0.00018;
-    float t = u_time * 0.16;
-    float ripple = 0.1 / (md * 2.0 + 0.7);
-    vec2 q = vec2(fbm(p*1.2 + vec2(t*0.6, -t*0.4)), fbm(p*1.2 + vec2(4.1, 1.7 - t*0.5)));
-    float f = fbm(p*1.8 + q*2.4 + ripple*0.8 + m*0.4);
-    float silk1 = smoothstep(0.34, 0.52, f) * (1.0 - smoothstep(0.52, 0.68, f));
-    float leftCalm = mix(0.12, 1.0, smoothstep(0.40, 0.84, uv.x));
-    float scrollDim = mix(1.0, 0.26, clamp(u_scroll / 720.0, 0.0, 1.0));
-    float kk = u_k * leftCalm * scrollDim;
-    float silk2 = smoothstep(0.50, 0.78, f);
-    float glow = exp(-md * 2.2) * 0.35;
-    vec3 col = u_bg;
-    col = mix(col, u_c1, (silk1 * 1.3 + glow * 0.7) * kk);
-    col = mix(col, u_c2, silk2 * kk * 0.85);
-    float hi = pow(silk1, 2.5);
-    col = mix(col, vec3(0.92,0.96,1.0), hi * kk * 0.28);
-        // 展廊专属冰蓝光带（亮色下随 u_gallery 淡入，供亮色毛玻璃透出冰蓝）
-    float lBandY1 = uv.y + 0.05 * sin(uv.x * 3.4 + t * 0.65) - (0.40 + 0.03 * sin(t * 0.35));
-    float lBandY2 = uv.y + 0.04 * sin(uv.x * 2.8 - t * 0.5) - 0.14;
-    float lb1 = exp(-(lBandY1 / 0.095) * (lBandY1 / 0.095));
-    float lb2 = exp(-(lBandY2 / 0.06) * (lBandY2 / 0.06));
-    float lBreathe = 0.75 + 0.25 * sin(uv.x * 4.0 - t * 0.5);
-    col = mix(col, vec3(0.26, 0.60, 1.0), clamp(lb1 * 0.40 * lBreathe + lb2 * 0.18, 0.0, 0.85) * galleryFlow);
+    // 亮色海洋：左浅滩托字、右侧与下方大片深海蓝，缓慢涌浪宁静流动
+    float t = u_time * 0.05;
+    float py = u_scroll * 0.00008;
+    vec2 drift = p;
+    drift.x += t * 0.30;
+    drift.y += sin(drift.x * 1.2 + t) * 0.12 + py;
+    vec2 q = vec2(fbm(drift * 0.75 + vec2(t * 0.25, -t * 0.2)), fbm(drift * 0.75 + vec2(5.2, 1.3 - t * 0.2)));
+    float f = fbm(drift * 1.0 + q * 1.2);
+    float sea1 = smoothstep(0.22, 0.62, f);
+    float deep = smoothstep(0.45, 0.78, f);
+    float swell = smoothstep(0.54, 0.68, f) * (1.0 - smoothstep(0.68, 0.82, f));
+    vec3 shallow = vec3(0.84, 0.93, 1.0);
+    vec3 midSea  = vec3(0.34, 0.65, 0.98);
+    vec3 deepSea = vec3(0.15, 0.46, 0.92);
+    // 右侧与下半屏渐深（海平面向远方铺开）
+    float horizon = mix(0.45, 1.0, smoothstep(0.25, 0.95, uv.x)) * mix(0.85, 1.15, 1.0 - uv.y);
+    vec3 sea = mix(shallow, midSea, clamp(sea1 * 0.95, 0.0, 1.0));
+    sea = mix(sea, deepSea, deep * 0.68 * horizon);
+    sea = mix(sea, vec3(0.90, 0.96, 1.0), swell * 0.18);
+    float ripple = exp(-md * 2.6);
+    sea = mix(sea, deepSea, ripple * 0.08);
+    // 左侧文字区只收深蓝分量，保留浅蓝海水感同时确保灰字高对比
+    float textDeepCalm = mix(0.25, 1.0, smoothstep(0.36, 0.82, uv.x));
+    sea = mix(mix(shallow, midSea, sea1 * 0.14), sea, textDeepCalm);
+    float scrollCalm = mix(1.0, 0.92, clamp(u_scroll / 900.0, 0.0, 1.0));
+    vec3 col = mix(u_bg, sea, scrollCalm);
+    // 展廊毛玻璃背后透出的冰蓝流带
+    float lBandY1 = uv.y + 0.06 * sin(uv.x * 3.0 + t * 2.0) - (0.40 + 0.03 * sin(t));
+    float lBandY2 = uv.y + 0.05 * sin(uv.x * 2.4 - t * 1.6) - 0.14;
+    float lb1 = exp(-(lBandY1 / 0.11) * (lBandY1 / 0.11));
+    float lb2 = exp(-(lBandY2 / 0.075) * (lBandY2 / 0.075));
+    col = mix(col, vec3(0.22, 0.55, 1.0), clamp(lb1 * 0.45 + lb2 * 0.22, 0.0, 0.85) * galleryFlow);
     gl_FragColor = vec4(col, 1.0);
     return;
   }
-  
-  float scrollDim = mix(1.0, 0.28, clamp(u_scroll / 720.0, 0.0, 1.0));
+    float scrollDim = mix(1.0, 0.28, clamp(u_scroll / 720.0, 0.0, 1.0));
   float leftDim = mix(0.38, 1.0, smoothstep(0.05, 0.62, uv.x));
   float t = u_time;
   
