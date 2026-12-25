@@ -40,35 +40,37 @@ void main(){
   float spreadMask = smoothstep(xReach - 0.32, xReach + 0.32, uv.x);
   float galleryFlow = gSmooth * spreadMask;
   if (u_bg.b > 0.5) {
-    // 锐利波浪海洋：蓝白相间、清晰波峰白沫、蓝面积约一半
-    float t = u_time * 0.28;
+    // 蓝白海洋团浪：初版大团块 fbm 极光云算法（双层域扭曲）+ 鼠标涡流旋转扰动
+    float t = u_time * 0.075;
     p.y += u_scroll * 0.00016;
-    float sx1 = (p.x - m.x) * 1.6;
-    float gauss = exp(-sx1 * sx1);
-    float mPull = clamp(m.y - p.y, -0.18, 0.18) * gauss;
-    float warp = (noise(vec2(p.x * 1.6 - t * 0.6, p.y * 2.0)) - 0.5) * 0.65 + mPull;
-    // 三层叠浪相位（不同倾角与波距）
-    float ph1 = uv.y * 13.0 + uv.x * 5.2 + warp * 3.4 - t * 2.1;
-    float ph2 = uv.y * 23.0 - uv.x * 7.4 + warp * 2.6 - t * 2.8;
-    float ph3 = uv.y * 37.0 + uv.x * 11.0 + warp * 2.0 - t * 3.6;
-    float w1 = sin(ph1) * 0.72 + sin(ph2) * 0.28;
-    float aa = 0.022;
-    float blueBand = smoothstep(-0.08 - aa, -0.08 + aa, w1);
-    // 波腹深浅折面（像锐利丝绸/浪尖切面）
-    float facet = clamp((w1 + 0.08) / 1.1, 0.0, 1.0);
-    vec3 deepB = vec3(0.17, 0.50, 0.92);
-    vec3 midB  = vec3(0.33, 0.67, 1.0);
-    vec3 blueCol = mix(midB, deepB, facet * 0.65);
-    // 波峰处一道锐利白沫亮线（用平方不用 pow 防负数 NaN）
-    float cd = (w1 - 0.12) / 0.028;
-    float crest = exp(-cd * cd);
-    // 白浪底：带极淡次波纹层次
-    float subWave = sin(ph3) * 0.5 + 0.5;
-    vec3 whiteCol = mix(vec3(0.91, 0.96, 1.0), vec3(0.99, 0.995, 1.0), subWave);
-    vec3 col = mix(whiteCol, blueCol, blueBand);
-    col = mix(col, vec3(1.0), crest * blueBand * 0.9);
-    // 展廊毛玻璃背后蓝带（保持锐利透蓝）
-    col = mix(col, midB, galleryFlow * 0.18);
+    vec2 rel = p - m;
+    float r2 = dot(rel, rel);
+    // 鼠标涡流：高斯衰减旋转角，连续平滑无断裂
+    float swirl = 2.1 * exp(-r2 * 4.5);
+    float cs = cos(swirl), sn = sin(swirl);
+    vec2 wp = m + mat2(cs, -sn, sn, cs) * rel;
+    wp += m * 0.22;
+    // 双层域扭曲 fbm（iq 式）：产生大团块与团块内部的翻卷纹理
+    vec2 q = vec2(fbm(wp * 1.35 + vec2(0.0, t)), fbm(wp * 1.35 + vec2(5.2, 1.3 - t * 0.8)));
+    vec2 r = vec2(fbm(wp * 1.35 + q * 3.2 + vec2(1.7, 9.2) + t * 0.55), fbm(wp * 1.35 + q * 3.2 + vec2(8.3, 2.8) - t * 0.45));
+    float f = fbm(wp * 1.35 + r * 2.9);
+    // 团块成形：边缘清楚但不硬切，蓝团占约一半
+    float cloud = smoothstep(0.325, 0.455, f);
+    float core = smoothstep(0.48, 0.72, f);
+    // 浪花白沫边：团块外沿一圈亮白，像翻卷的海浪白头
+    float rim = smoothstep(0.315, 0.36, f) * (1.0 - smoothstep(0.37, 0.445, f));
+    vec3 seaDeep = vec3(0.14, 0.46, 0.92);
+    vec3 seaMid  = vec3(0.33, 0.67, 1.0);
+    vec3 seaFoam = vec3(0.92, 0.98, 1.0);
+    vec3 bgWhite = vec3(0.955, 0.978, 1.0);
+    vec3 col = mix(bgWhite, seaMid, cloud);
+    col = mix(col, seaDeep, core * 0.78);
+    col = mix(col, seaFoam, rim * 0.78);
+    // 左侧标题文字区轻度柔化（保海洋大构图、又稳住黑字与灰胶囊可读）
+    float leftCalm = 1.0 - 0.46 * exp(-((uv.x - 0.14) / 0.34) * ((uv.x - 0.14) / 0.34)) * exp(-((uv.y - 0.56) / 0.30) * ((uv.y - 0.56) / 0.30));
+    col = mix(bgWhite, col, leftCalm);
+    // 展廊毛玻璃背后冰蓝流带
+    col = mix(col, vec3(0.26, 0.60, 1.0), galleryFlow * (0.32 + 0.35 * cloud));
     gl_FragColor = vec4(col, 1.0);
     return;
   }
