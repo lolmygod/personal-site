@@ -1,0 +1,5 @@
+{
+  "env": { "browser": true },
+  "globals": { "SITE_CONTENT": "readonly" },
+  "rules": { "no-undef": "error", "no-redeclare": "error", "no-const-assign": "error" }
+}

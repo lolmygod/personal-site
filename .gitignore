@@ -1,0 +1,5 @@
+_backup/
+node_modules/
+Thumbs.db
+.DS_Store
+_build/DEV-NOTES.local.md
