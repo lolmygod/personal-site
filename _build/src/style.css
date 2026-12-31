@@ -116,7 +116,7 @@ button {
 
 
 #demoNotice .wrap {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: space-between;
   align-items: center;
   gap: 14px;
@@ -125,6 +125,7 @@ button {
 
 
 #demoNotice button {
+  flex: none;
   background: var(--surface);
   color: var(--link);
   cursor: pointer;
@@ -744,7 +745,7 @@ h2 {
 
 
 .m1-kv {
-  color: var(--accent);
+  color: #0066d6;
   font-variant-numeric: tabular-nums;
   font-size: clamp(14px, 1.5vw, 21px);
   font-weight: 600;
@@ -1876,6 +1877,15 @@ h1 {
 
 .h-wrap {
   position: relative;
+  overflow: auto visible;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+html.h-pin-on .h-wrap {
+  overflow: visible;
+  scroll-snap-type: none;
 }
 
 
@@ -1889,6 +1899,7 @@ h1 {
 
 
 .h-card {
+  scroll-snap-align: start;
   appearance: none;
   border: 1px solid var(--glass-border);
   background: var(--surface);
@@ -2214,3 +2225,29 @@ h1 {
 [data-theme="light"] .hero .intro,[data-theme="light"] .now-line,html:not([data-theme="dark"]) .hero .intro,html:not([data-theme="dark"]) .now-line{background-color:rgba(255,255,255,.80);backdrop-filter:blur(10px) saturate(1.4)}
 
 [data-theme="light"] .stats-bar,html:not([data-theme="dark"]) .stats-bar{background-color:rgba(255,255,255,.52)}
+
+/* 弹窗打开期间锁定页面滚动（Lenis 由 JS 同步 stop/start） */
+html.dlg-locked {
+  overflow: hidden;
+}
+
+/* 触控设备扩大命中区域，桌面端视觉与布局完全不变 */
+@media (pointer: coarse) {
+  .pill-btn, .theme-btn, #demoNotice button, .link-pill, .back-top, .brand, .big-email {
+    min-height: 44px;
+  }
+}
+
+/* 桌面顶部文字链扩大可点击盒但不改变间距 */
+.nav-links a {
+  padding: 8px 6px;
+  margin: -8px -6px;
+}
+
+/* 示例提示条正文加深，确保在白底胶囊上对比度 > 5 */
+#demoNotice .wrap > span {
+  color: #0056B3;
+}
+[data-theme="dark"] #demoNotice .wrap > span {
+  color: #7ab8ff;
+}

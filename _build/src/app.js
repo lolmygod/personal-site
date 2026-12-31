@@ -5,7 +5,7 @@
         T("brandName", e.name), T("mark", e.monogram || (e.name ? String(e.name).slice(0, 1) : "")), T("dialMono", e.monogram || (e.name ? String(e.name).slice(0, 1) : "")), T("dialSub", e.role ? String(e.role).split("\xb7")[0].trim() : ""), T("statusText", e.status), T("role", e.role), T("intro", e.intro), T("footerText", e.footer), T("aboutText", e.about || e.intro), e.now ? T("nowText", e.now) : N(document.getElementById("nowBox")), document.title = M(e.name || "个人主页") + " \xb7 个人主页";
         try {
             var t = M(e.intro || e.statement || ""), n = document.querySelector('meta[property="og:title"]'), a = document.querySelector('meta[property="og:description"]');
-            n && n.setAttribute("content", document.title), a && a.setAttribute("content", t);
+            n && n.setAttribute("content", document.title), a && a.setAttribute("content", t), document.querySelector("meta[name=description]") && document.querySelector("meta[name=description]").setAttribute("content", t);
         } catch (e) {}
         var i = document.getElementById("statement"), l = M(e.statement), r = M(e.highlight || "");
         i.textContent = "";
@@ -46,9 +46,9 @@
         }
         var C = document.getElementById("linksList");
         C.textContent = "", (Array.isArray(e.links) ? e.links : []).forEach(function(e) {
-            if (e && e.label && e.url) {
+            if (e && e.label && e.url && safeHref(e.url)) {
                 var t = q("a", "link-pill", M(e.label) + " ↗");
-                t.href = M(e.url), t.target = "_blank", t.rel = "noopener noreferrer", C.appendChild(t);
+                t.href = safeHref(e.url), t.target = "_blank", t.rel = "noopener noreferrer", C.appendChild(t);
             }
         });
         var k = Array.isArray(e.works) ? e.works.filter(Boolean) : [], E = document.getElementById("hTrack");
@@ -63,7 +63,7 @@
             e.metric && r.appendChild(q("span", "h-metric", M(e.metric))), r.appendChild(q("span", "h-more", "查看详情 →")), i.appendChild(r), n.appendChild(i), n.addEventListener("click", function() {
                 j(t);
             }), E.appendChild(n);
-        }), T("worksNote", "共 " + k.length + " 项 \xb7 向下滚动横向浏览");
+        }), T("worksNote", "共 " + k.length + " 项 \xb7 左右滑动查看作品");
         var b = 0, w = document.getElementById("workModal");
         document.getElementById("modalClose").addEventListener("click", function() {
             w.close();
@@ -149,7 +149,7 @@
                     var l = q("div", "ed-grid");
                     l.appendChild(O("year", "年份", a.year)), l.appendChild(O("tag", "标签", a.tag)), l.appendChild(O("metric", "结果数字（如“3 周上线”）", a.metric)), l.appendChild(O("link", "项目网址（可选）", a.link)), l.appendChild(O("image", "截图路径（可选，如 images/1.png）", a.image)), i.appendChild(l), i.appendChild(O("title", "标题", a.title)), i.appendChild(O("summary", "一句话摘要", a.summary)), i.appendChild(O("detail", "详情说明", a.detail, 2)), I.appendChild(i);
                 }
-            }(e.works), A.showModal();
+            }(e.works), A.showModal(), updateDialogLock();
             var e, t, n = A.querySelector('[name="name"]');
             n && n.focus();
         }), document.getElementById("closeBtn").addEventListener("click", function() {
@@ -221,6 +221,43 @@
             }, 2200);
         })) : editBtnEl && (editBtnEl.hidden = !0);
     }
+    function updateDialogLock() {
+        var d = document.documentElement, hasOpen = !!document.querySelector("dialog[open]");
+        if (hasOpen) {
+            if (!d.classList.contains("dlg-locked")) {
+                window.__lockedScrollY = window.scrollY || 0;
+                d.classList.add("dlg-locked");
+                try { window.__lenis && window.__lenis.stop(); } catch (e) {}
+            }
+            return;
+        }
+        if (d.classList.contains("dlg-locked")) {
+            d.classList.remove("dlg-locked");
+            var yy = window.__lockedScrollY || 0;
+            try {
+                if (window.__lenis) window.__lenis.start(), window.__lenis.scrollTo(yy, {
+                    immediate: !0,
+                    force: !0
+                });
+                else window.scrollTo(0, yy);
+            } catch (e) {
+                try { window.scrollTo(0, yy); } catch (e2) {}
+            }
+        }
+    }
+    (function() {
+        var dlgList = document.querySelectorAll("dialog");
+        for (var k2 = 0; k2 < dlgList.length; k2++) {
+            dlgList[k2].addEventListener("close", updateDialogLock);
+            dlgList[k2].addEventListener("cancel", function() {
+                setTimeout(updateDialogLock, 0);
+            });
+        }
+        window.addEventListener("pagehide", function() {
+            document.documentElement.classList.remove("dlg-locked");
+            try { window.__lenis && window.__lenis.start(); } catch (e) {}
+        });
+    })();
     function T(e, t) {
         if (null != t && "" !== t) {
             var n = document.getElementById(e);
@@ -243,7 +280,9 @@
             if (e.image) {
                 n.className = "mockup has-img";
                 var a = q("img", "mock-img");
-                return a.src = M(e.image), a.alt = M(e.title), n.appendChild(a), n;
+                return a.src = M(e.image), a.alt = M(e.title), a.loading = "lazy", a.decoding = "async", a.addEventListener("error", function() {
+                n.classList.remove("has-img"), a.remove();
+            }), n.appendChild(a), n;
             }
             var i = t % 3;
             if (0 === i) {
@@ -289,14 +328,16 @@
             var n = document.getElementById("workModal"), a = document.getElementById("modalMeta"), i = document.getElementById("modalBody");
             if (a.textContent = "", t.tag && a.appendChild(q("span", "m-tag", M(t.tag))), a.appendChild(q("span", "m-year", M(t.year))), T("modalTitle", t.title), i.textContent = "", t.metric && i.appendChild(q("p", "modal-metric", M(t.metric))), t.detail && i.appendChild(q("p", "", M(t.detail))), t.image) {
                 var l = q("img");
-                l.src = M(t.image), l.alt = M(t.title), i.appendChild(l);
+                l.src = M(t.image), l.alt = M(t.title), l.loading = "lazy", l.decoding = "async", l.addEventListener("error", function() {
+                l.remove();
+            }), i.appendChild(l);
             }
-            if (t.link) {
+            if (t.link && safeHref(t.link)) {
                 var r = q("a", "btn btn-primary", "打开项目 ↗");
-                r.href = M(t.link), r.target = "_blank", r.rel = "noopener noreferrer", i.appendChild(r);
+                r.href = safeHref(t.link), r.target = "_blank", r.rel = "noopener noreferrer", i.appendChild(r);
             }
             if (document.getElementById("modalNav").hidden = k.length < 2, T("modalIdx", e + 1 + " / " + k.length), document.getElementById("prevWork").disabled = 0 === e, document.getElementById("nextWork").disabled = e === k.length - 1, !n.open) {
-                n.showModal();
+                n.showModal(), updateDialogLock();
                 var d = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
                 window.gsap && !d && window.gsap.fromTo(n, {
                     opacity: 0,
@@ -322,6 +363,10 @@
         i.appendChild(document.createTextNode(t));
         var l = document.createElement(a ? "textarea" : "input");
         return l.setAttribute("name", e), a ? l.setAttribute("rows", a) : l.setAttribute("type", "text"), l.value = null == n ? "" : String(n), i.appendChild(l), i;
+    }
+    function safeHref(u) {
+        var s = String(null == u ? "" : u).trim();
+        return /^(https?:\/\/|mailto:)/i.test(s) || /^[./]/.test(s) ? s : "";
     }
     function R(e) {
         var t = A.querySelector('[name="' + e + '"]');

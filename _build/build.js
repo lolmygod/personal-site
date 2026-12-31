@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const vm = require('vm');
 
 const root = path.resolve(__dirname, '..') + path.sep;
 const srcDir = __dirname + path.sep + 'src' + path.sep;
@@ -67,6 +68,31 @@ function runOxlint() {
     return attr + '="' + file + '?v=' + V + '"';
   });
   if (!html.includes('content.js?v=' + V)) throw new Error('content.js version stamp failed');
+
+  // 静态 meta 从 content.js 生成：社交爬虫与搜索引擎不跑 JS，必须在 HTML 里就给正确值
+  const metaSandbox = { window: {} };
+  vm.runInNewContext(fs.readFileSync(root + 'content.js', 'utf8'), metaSandbox, { filename: 'content.js', timeout: 1000 });
+  const SITE = (metaSandbox.window && metaSandbox.window.SITE_CONTENT) || {};
+  const escAttr = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const siteName = String(SITE.name || '').trim() || '你的名字';
+  const pageTitle = siteName + ' · 个人主页';
+  const pageDesc = String(SITE.intro || SITE.statement || '个人主页：简介、作品与联系。').trim().slice(0, 160);
+  const replaceOrThrow = (input, re, value, label) => {
+    if (!re.test(input)) throw new Error('meta 注入锚点缺失: ' + label);
+    return input.replace(re, () => value);
+  };
+  html = replaceOrThrow(html, /<title>[\s\S]*?<\/title>/, '<title>' + escAttr(pageTitle) + '</title>', 'title');
+  html = replaceOrThrow(html, /<meta name="description" content="[^"]*">/, '<meta name="description" content="' + escAttr(pageDesc) + '">', 'description');
+  html = replaceOrThrow(html, /<meta property="og:title" content="[^"]*">/, '<meta property="og:title" content="' + escAttr(pageTitle) + '">', 'og:title');
+  html = replaceOrThrow(html, /<meta property="og:description" content="[^"]*">/, '<meta property="og:description" content="' + escAttr(pageDesc) + '">', 'og:description');
+  if (SITE.ogImage && String(SITE.ogImage).trim()) {
+    const ogImg = '<meta property="og:image" content="' + escAttr(SITE.ogImage) + '">';
+    if (/\<meta property="og:image"/.test(html)) {
+      html = replaceOrThrow(html, /<meta property="og:image" content="[^"]*">/, ogImg, 'og:image');
+    } else {
+      html = replaceOrThrow(html, /<meta property="og:description"/, ogImg + '\n<meta property="og:description"', 'og:image insert');
+    }
+  }
   fs.writeFileSync(root + 'index.html', html);
 
   const kb = n => (n / 1024).toFixed(1) + ' KB';

@@ -333,8 +333,6 @@ void main(){
                 }
             }), P.addEventListener("pointerup", $), P.addEventListener("pointercancel", $), P.addEventListener("mouseleave", function() {
                 U || (G = 0, z = 0, Z());
-            }), P.setAttribute("tabindex", "0"), P.setAttribute("role", "slider"), P.setAttribute("aria-label", "可旋转铭牌（方向键旋转）"), P.addEventListener("keydown", function(e) {
-                ("ArrowLeft" === e.key || "ArrowRight" === e.key) && (e.preventDefault(), q += "ArrowRight" === e.key ? 36 : -36, D = "ArrowRight" === e.key ? 180 : -180, Z());
             });
         }
     } catch (e) {
@@ -476,7 +474,7 @@ void main(){
                         x: 0
                     });
                     var e = document.getElementById("worksNote");
-                    e && (e.textContent = "向下滚动横向浏览");
+                    e && (e.textContent = "共 " + en.children.length + " 项 · 向下滚动横向浏览");
                     var t = function() {
                         return Math.max(0, en.scrollWidth - document.documentElement.clientWidth);
                     };
@@ -503,12 +501,12 @@ void main(){
                     }), function() {
                         window.__fxGalleryTarget = 0, document.documentElement.classList.remove("h-pin-on"), window.gsap.set(en, {
                             clearProps: "transform"
-                        });
+                        }), document.getElementById("worksNote") && (document.getElementById("worksNote").textContent = "共 " + en.children.length + " 项 · 左右滑动查看作品");
                     };
                 }), er.add("(max-width: 899px)", function() {
                     document.documentElement.classList.remove("h-pin-on");
                     var e = document.getElementById("hWrap"), t = document.getElementById("worksNote");
-                    t && (t.textContent = "左右滑动查看作品");
+                    t && (t.textContent = "共 " + en.children.length + " 项 · 左右滑动查看作品");
                     var n = function() {
                         var t = e.scrollWidth - e.clientWidth;
                         eo && t > 0 && (eo.style.transform = "scaleX(" + (e.scrollLeft / t).toFixed(4) + ")");

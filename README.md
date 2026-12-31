@@ -62,6 +62,26 @@
    └─ src/             未压缩可读源码（HTML / CSS / app.js / effects.js）
 ```
 
+## 2026-12-31 稳定性与无障碍优化（v21）
+
+- **主内容不等外部 CDN**：`content.js` → `app.js` 在 HTML 尾部同步执行，GSAP / ScrollTrigger / Lenis 保持 `defer` 且排在 `app.js` 之后、`effects.js` 仍在 `defer` 末尾。CDN 慢时作品卡、指标、标签先渲染；CDN 就绪后再开启钉屏展廊与滚动叙事。
+- **回访深色主题不闪屏**：`<head>` 内联脚本在 CSS 与首绘前恢复 `localStorage` 里显式选过的 `site-theme`（无记录时仍默认亮色，保持原设计）。
+- **弹窗彻底锁背景滚动**：打开作品/编辑弹窗时对 `<html>` 加 `.dlg-locked`（`overflow:hidden`）并 `lenis.stop()`；关闭时移除锁、`lenis.start()` 并同步回锁定时的 `scrollY`。
+- **无 GSAP 时展廊可横滑**：`.h-wrap` 默认 `overflow: auto visible` + `scroll-snap`，仅 `html.h-pin-on` 时 `overflow: visible`；提示文案按实际模式在「左右滑动」与「向下滚动横向浏览」间切换并带项目数。
+- **无障碍与细节**：装饰圆盘去掉 `tabindex` / `role`（不再出现 `aria-hidden` 内可聚焦项，也不再占 Tab 位）；卡片 `A+` 文字改 `#0066d6`（对比度 4.31 → 4.98）；示例提示条补 `role=region` 并把正文加深到 `#0056B3`（对比度 5.68）且移动端并排不折行错位；触屏设备按钮/链接 `min-height: 44px`（桌面不变）；作品图加 `loading=lazy`/`decoding=async` 与加载失败回退；外链仅放行 `http(s):`、`mailto:` 与相对路径。
+- **构建时静态 meta**：`_build/build.js` 从 `content.js` 注入 `<title>`、`meta[name=description]`、`og:title`、`og:description`（爬虫不跑 JS 也能拿到正确描述）；可选在 `content.js` 里加 `"ogImage": "images/og.png"` 注入 `og:image`（注意：「编辑内容」下载的 `content.js` 不含 `ogImage` 字段，配了的话下载后手动保留这一行）。
+
+### 本地实测记录（无头 Edge 159 + CDP，对构建产物开本地 HTTP 服务实测）
+- 构建：oxlint **0 警告 0 错误**；页面 **0 JS 异常**、`window.__fxErrors` 为空。
+- 慢 CDN（jsdelivr 人为延迟 4s、禁缓存）：第 **0.91s / 2.0s** 作品卡/指标/标签已 **3/3/3**（改前为 0/0），CDN 到齐后 `pinOn` 正常开启。
+- 深色记忆（localStorage=dark + jsdelivr 延迟 3s、禁缓存）：**76ms 首绘即为纯黑底 `rgb(0,0,0)`**（改前同条件 780ms 先绘亮色、4130ms 才转暗）。
+- 弹窗锁滚：开弹窗滚两轮 `scrollY` **886 → 886**（改前 886 → 2284），品牌横坐标 **220 → 220** 无横移；关闭后位置保持、滚轮恢复滚动、焦点归还卡片。
+- CDN 全断桌面端：展廊 `overflow-x:auto`，滚到末端第 3 张卡完整可见（`left 620 / right 1160` @1600 宽）。
+- axe-core 4.10.2：`aria-hidden-focus` 违规 **0**；`prefers-reduced-motion` 模式下总违规 **0**（默认模式仅剩 `#about` 未入视口时 scrub 起始 `opacity:0.25` 的瞬时值）。
+- 移动端 390×844 触屏：无横向溢出（390=390），全部可见按钮/链接布局高度 ≥44px、宽度 ≥24px，圆盘不在 Tab 序列。
+
+> 本轮未改：`content.js` 示例文案（留给站主填写）、analytics 脚本（发布规范要求保留）、WebGL 画质参数、亮色优先默认主题。改动文件均已备份在 `_backup/v21-before-final-fixes/`。
+
 ## License
 
 MIT
