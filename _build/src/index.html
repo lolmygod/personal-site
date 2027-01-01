@@ -194,17 +194,18 @@
       <label>邮箱<input name="email" type="text"></label>
       <label>页脚<input name="footer" type="text"></label>
     </div>
-    <div class="ed-grid">
-      <label>外链 1 名称<input name="l1label" type="text"></label>
-      <label>外链 1 网址<input name="l1url" type="text"></label>
-      <label>外链 2 名称<input name="l2label" type="text"></label>
-      <label>外链 2 网址<input name="l2url" type="text"></label>
+    <div class="ed-work-title ed-links-head">
+      <span>外链（名称 + 网址，最多 6 个；清空名称或网址即不保留该行）</span>
+      <button type="button" class="ed-add-btn" id="addLinkBtn">+ 添加外链</button>
     </div>
+    <div id="edLinks"></div>
   </div>
   <div class="ed-foot">
     <span class="ed-status" id="editStatus" role="status" aria-live="polite"></span>
-    <button type="button" class="ed-secondary" id="cancelBtn">取消</button>
-    <button type="button" class="ed-primary" id="saveBtn">保存并发布</button>
+    <div class="ed-actions">
+      <button type="button" class="ed-secondary" id="cancelBtn">取消</button>
+      <button type="button" class="ed-primary" id="saveBtn">保存并发布</button>
+    </div>
   </div>
 </dialog>
 

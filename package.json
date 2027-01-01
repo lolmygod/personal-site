@@ -7,7 +7,7 @@
     "start": "node server/index.mjs",
     "dev": "node server/index.mjs",
     "build": "node _build/build.js",
-    "test": "node --test tests/server.test.mjs"
+    "test": "node --test tests/server.test.mjs tests/security.test.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -21,5 +21,10 @@
     "sql.js": "^1.17.0",
     "write-file-atomic": "^8.0.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@swc/core": "^1.16.32",
+    "lightningcss": "^1.33.0",
+    "oxlint": "^1.100.0"
   }
 }

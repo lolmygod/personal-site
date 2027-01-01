@@ -64,7 +64,7 @@ export const contentSchema = z.object({
   skills: z.array(text(30)).max(16, '领域标签最多 16 个').default([]),
   more: z.array(text(300)).max(12, '更多背景最多 12 条').default([]),
   works: z.array(workSchema).max(12, '作品最多 12 个').default([]),
-  email: optionalText(120).refine((v) => v === '' || /^[^\s@]+@[^\s@]+$/.test(v), '邮箱格式不正确'),
+  email: optionalText(120).refine((v) => v === '' || (!/[\s<>"'\\()]/i.test(v) && /^[^\s@]+@[^\s@]+$/.test(v)), '邮箱格式不正确'),
   links: z.array(linkSchema).max(6, '外链最多 6 个').default([]),
   footer: optionalText(160),
   ogImage: optionalText(500),

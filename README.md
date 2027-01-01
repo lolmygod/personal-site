@@ -33,10 +33,10 @@
 
 - **密码学**：校验用 `@node-rs/argon2`（Argon2id，19 MiB / 2 轮 / 1 并行度）；会话用 `cookie-session` 签名 Cookie（HMAC，密钥首次启动随机生成并存库），只保存 `{ uid, 密码纪元 }`。
 - **跨站请求防护**：所有写接口必须带自定义头 `X-Requested-With: ps-admin`（跨站会触发预检而被拦）、`Origin` 存在时必须与 `Host` 同源、请求体必须为 `application/json`；叠加 `SameSite=Lax` Cookie。
-- **暴力破解**：`express-rate-limit`，同一 IP 10 分钟内登录失败 8 次 / 重置密码失败 6 次即 `429`（成功请求不计数）。
+- **暴力破解**：`express-rate-limit`，同一 IP 10 分钟内登录失败 8 次 / **已登录后**重置密码失败 6 次即 `429`（成功请求不计数；未登录请求在进入限流前就被 `401` 拦掉，不会消耗站主的改密额度）。
 - **内容校验**（`server/schema.mjs`）：只收白名单字段，未知字段剥掉；字符串逐项限长；外链只允许 `http(s)://`、`mailto:` 或 `/`、`./`、`../` 站内路径；作品截图只允许 `http(s)` 或相对路径（挡掉 `javascript:`、`data:`、`//host`）；整包上限 128 KB。
-- **静态资源隔离**：`server/`、`tests/`、`data/`、`package*.json`、`README.md`、`node_modules/`、`_build/`、`_backup/`、`.git/` 及 `*.mjs / *.db / *.bat` 等一律 404，不随站点泄露。
-- **安全响应头**：`helmet`（`nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy`、HSTS 等；站点依赖内联主题脚本与 CDN，故未启用 CSP）。
+- **静态资源白名单（不是黑名单）**：只放行 `/`、`/index.html`、`/style.css`、`/app.js`、`/effects.js`、`/favicon.ico`、`/robots.txt`、`/sitemap.xml` 以及 `/images/`、`/assets/`、`/media/` 三个素材目录；`/content.js` 只走数据库动态路由。其余路径一律 404（Windows 下反斜杠 `%5c` 绕过黑名单的实测问题已用白名单根治）。未知 `/api/*` 返回 JSON `404 NOT_FOUND`。
+- **安全响应头**：`helmet`，**已启用 CSP**——`script-src` 仅放行 `'self'`、`https://cdn.jsdelivr.net` 和首屏内联主题脚本的 `sha256` 哈希（不含 `unsafe-eval`/`unsafe-inline`）；`object-src 'none'`、`frame-ancestors 'self'`、`base-uri 'self'`、`form-action 'self'`；`style-src` 放行 `'unsafe-inline'`（GSAP / Lenis 的行内样式需要），`connect-src 'self' https:`（analytics 上报需要）；另有 `nosniff`、`X-Frame-Options: SAMEORIGIN`、HSTS 等。
 
 ## 特点
 
@@ -85,7 +85,7 @@ npm start          # → http://127.0.0.1:3000
   node _build/build.js
   ```
 
-  脚本会自动运行 oxlint（报错即中止）、压缩 JS/CSS 并刷新资源版本号 `?v=` 防缓存。`content.js` 永不压缩。依赖工具可通过 `npm i -D oxlint @swc/core lightningcss` 安装（`_build/build.js` 顶部路径变量可按安装位置调整）。
+  脚本会自动运行 oxlint（报错即中止）、压缩 JS/CSS 并刷新资源版本号 `?v=` 防缓存。`content.js` 永不压缩。构建工具（`oxlint`、`@swc/core`、`lightningcss`）已列入 `devDependencies`，干净环境执行 `npm ci` 后 `npm run build` 即可复现构建（`build.js` 优先本地 `node_modules`，找不到再回退到本机 Temp 工具目录）。
 - 服务端接口测试（真实启动进程 + 临时数据库，不影响 `data/site.db`）：
 
   ```bash
@@ -107,7 +107,8 @@ npm start          # → http://127.0.0.1:3000
 │  ├─ schema.mjs       Zod 内容白名单与字段校验
 │  └─ auth.mjs         Argon2id 哈希与校验
 ├─ tests/
-│  └─ server.test.mjs  接口自动化测试（node --test，7 组用例）
+│  ├─ server.test.mjs   接口与认证/校验/限流测试（7 组用例）
+│  └─ security.test.mjs 安全边界与并发/重启测试（6 组用例，共 13 组 `npm test`）
 ├─ package.json / package-lock.json
 ├─ data/               运行时生成（已 gitignore）：site.db
 ├─ docs/               预览与登录/管理员面板截图
@@ -149,7 +150,49 @@ npm start          # → http://127.0.0.1:3000
 - **新增配色对比度（WCAG 2.x，按合成后的弹窗底色计算）**：亮色 正文 15.13 / 次要说明 4.56 / 错误与退出 5.59 / 主按钮白字 4.70；暗色 正文 15.63 / 次要说明 7.19 / 错误与退出 6.75 / 主按钮 12.02——全部 ≥ AA 4.5。弹窗底色为亮 `rgba(255,255,255,.88)`、暗 `rgba(28,28,30,.92)`，避免焦玻璃面板被背景大色块冲淡。
 - **已知边界**：`cookie-session` 是无状态签名 Cookie，「退出登录」只清除当前浏览器 Cookie；若担心 Cookie 被窃取，改密会让全部旧会话立即失效。站点静态 HTML 的 `<title>` / OG meta 仍是构建时从种子 `content.js` 注入的，管理员改站名后只用前端 JS 更新浏览器标题，爬虫视角的 meta 不随后台保存变化（需要的话改完种子后重新构建）。
 
+## 2027-01-01 上线前双轮验收与安全加固（v23，尚未发布）
+
+第 1 轮做基线审查 + 渗透式探针 + UI/axe 检查；修掉真问题后，第 2 轮在「干净上传目录 + `npm ci --omit=dev`（无 devDependencies）+ `NODE_ENV=production npm start` 跑 `$PORT`」环境里全量回归，并做强杀进程重启持久化测试。两轮全部通过，线上未动。
+
+### 第 1 轮抓出并修掉的 9 个真问题
+
+1. **静态黑名单被编码反斜杠绕过（严重）**：实测 `GET /_build%5cbuild.js`、`/_backup%5cv22-before-auth%5ccontent.js`、`/node_modules%5cexpress/package.json`、`/data%5c..%5cpackage.json` 在 Windows 下返回 **200**（`express.static` 把 `\` 当分隔符，黑名单按 `/` 匹配漏判）。修复：改为**静态白名单**放行，现在 35 种编码反斜杠 / 穿越 / 双斜杠 / 大小写变体全部 **404**。
+2. **未登录请求耗尽管理员改密限流（中）**：向 `/api/auth/password` 连发未登录请求，第 8 次即 **429**，站主本人反而被锁 10 分钟。修复：`requireAdmin` 移到 `passwordLimiter` 之前；实测刷 15 次未登录全部 401，随后站主改密 200 成功。
+3. **后台保存丢失第 3 条及以后的外链（中）**：旧编辑器只写死 2 个外链输入框。修复：改为动态外链列表（默认 2 行、「+ 添加外链」最多 6 行、清空名称或网址即不保留该行）；实测添加 3、4 条外链保存后，页面渲染出 **4** 个 `.link-pill`。
+4. **未知 `/api/*` 返回纯文本 404（低）**：静态白名单中间件提前拦截了 `/api/nope`。修复：`/api` 前缀跳过静态层直接返回 JSON `{ error, code: 'NOT_FOUND' }`。
+5. **编辑器保存失败只靠 4 秒消失的 toast（低）**：修 `#editStatus` 闲置问题——失败内联红字持久显示（`role="status"` aria-live），并去掉同一错误的重复 toast；加 20s 请求超时与断网中文提示；保存按钮改为包在 `.ed-actions` 容器里，移动端换行时「取消」「保存并发布」仍成组靠右。
+6. **编辑器/登录弹窗面板太透（视觉）**：编辑器 `.editor` 原 40% 白玻璃在亮蓝背景上发花；`#editor` 提到亮 92% / 暗 94%，`.auth` 维持亮 88% / 暗 92%，对比度全部 ≥ AA 4.5。
+7. **关闭编辑器后键盘焦点落在已关闭弹窗里的按钮（低）**：新增 `restoreFocusIfLost()`——弹窗全部关闭后若焦点在 body 或已关闭 dialog 内，还给右上角 `#roleBtn`（Esc 实测焦点 `id=roleBtn`）。
+8. **弹窗内触屏按钮不足 44px（低）**：实测触控模式下 `#addLinkBtn` 高 30px、`#closeBtn` 高 32px。修复 `@media (pointer: coarse)` 下弹窗按钮 `min-height: 44px`，复测全部 **44px**。
+9. **构建依赖写死本机 Temp 路径（发布可复现性）**：`build.js` 改为优先本地 `node_modules`，并把 `oxlint` / `@swc/core` / `lightningcss` 加入 `devDependencies`（`package-lock.json` 同步锁定）。另外**新增并正式开启 CSP**（先用 Report-Only 跑完全流程 0 违规才启用），为后台登录再加一层 XSS 防线。
+
+> 关于 axe 的一条实测澄清：页面刚加载、尚未滚动时，axe 会报 `#about` 内 4 个元素的 `color-contrast`——原因是 v21 原有的 GSAP scrub 把屏外 `#about` 的 `opacity` 设为 `0.25`。实测只要 `#about` 有 5% 进入视口（bottom 方向露出一角），其 `opacity` 已达 **0.9999**，用户不可见这一起始帧；`#about` 滚入视口后单独跑 axe 为 **0 违规**，`prefers-reduced-motion` 下整页也是 **0 违规**。
+
+### 两轮验证结果汇总
+
+| 项目 | 第 1 轮（修复后） | 第 2 轮（干净生产环境 / 最终构建复跑） |
+|---|---|---|
+| 依赖安全 `npm audit` | prod 0 漏洞 | 全部（prod 89 + dev 48 等共 149）**0 漏洞** |
+| 接口与安全测试 `npm test`（13 组） | **13/13 通过** | 连跑 3 次均 **13/13 通过**（每次独立临时库） |
+| 基线 UI E2E（无头 Edge CDP，桌面 1440×960 + 移动 390×844） | **36/36 通过**，0 异常 / 0 `console.error` | 干净生产环境 **36/36**，最终构建再复跑 **36/36** |
+| 扩展 UI/安全/无障碍 E2E（CSP、axe、键盘、离线、会话过期、多外链、双设备） | **26/26 通过** | 干净生产环境 **26/26**，最终构建再复跑 **26/26** |
+| axe-core 4.10.2 | 访客亮/暗、登录、管理员、重置密码面板均 **0 违规**（`#about` 按上述实测单独确认） | 同左，**0 违规** |
+| 干净环境 `npm ci` | `--omit=dev` 89 包启动 OK；`npm ci` 98 包 `npm run build` 成功 | `--omit=dev` 89 包 `npm start` 跑 `$PORT` 全量 E2E 通过 |
+| 干净构建产物可复现性 | 干净副本构建的 `app.js` / `effects.js` / `style.css` 与工作区 SHA-256 **逐一相同** | — |
+| 强杀进程重启持久化（默认 `data/site.db` 路径） | — | 两次硬重启：`R2Pass#2027` / `Round2#2028` 均能登录（200）、旧密码 401、新内容与新增外链保留 |
+| 离线双击 `index.html` | 访客态、登录隐藏、作品正常、0 异常 | 同左，0 异常 |
+
+**实测性能（本机回环，进程内服务）**：`GET /` 平均 0.82 ms（p95 1.46 ms，约 1214 req/s）；`GET /content.js` 平均 0.57 ms（p95 0.68 ms，约 1759 req/s）；`GET /api/auth/session` 平均 0.64 ms；Argon2id 登录校验平均 8.46 ms（p95 10.46 ms）。错密码平均耗时 6.5 ms vs 错账号 6.6 ms（dummy hash 拉平时序，账号枚举信号极弱）。
+
+**上线前仍需知道的 4 个残余风险（本地测不了，要上线后在真实沙箱确认）**：
+1. **重部署时沙箱文件系统是否保留 `data/site.db`**：沙箱重发如果是全新容器，后台改的内容会回退到仓库 `content.js`、密码回退到 `123456`。上线后需要确认（若重部署丢库，之后应同步更新仓库 `content.js` 再发）。
+2. **原链接 `?sharecode=ODFCXCOQDR` 与平台反代 Cookie 行为**：由静态托管切换为 Node HTTP 服务后，链接和 sharecode 机制需在线上实测一次（本地模拟无法覆盖 WorkBuddy 网关层）。
+3. `cookie-session` 是无状态签名 Cookie：「退出登录」清当前浏览器 Cookie；若 Cookie 已外泄，**改密**（而非退出）才会立即吊销全部会话。
+4. 页面静态 `<title>` / OG meta 仍是构建时写入的（运行时浏览器标题由 JS 更新）；爬虫 OG 要跟随最新站名时，需更新 `content.js` 后跑 `npm run build`。
+
 ## 2026-12-31 稳定性与无障碍优化（v21）
+
+
 
 - **主内容不等外部 CDN**：`content.js` → `app.js` 在 HTML 尾部同步执行，GSAP / ScrollTrigger / Lenis 保持 `defer` 且排在 `app.js` 之后、`effects.js` 仍在 `defer` 末尾。CDN 慢时作品卡、指标、标签先渲染；CDN 就绪后再开启钉屏展廊与滚动叙事。
 - **回访深色主题不闪屏**：`<head>` 内联脚本在 CSS 与首绘前恢复 `localStorage` 里显式选过的 `site-theme`（无记录时仍默认亮色，保持原设计）。

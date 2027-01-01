@@ -2266,8 +2266,26 @@ html.dlg-locked {
 .ed-foot button { transition: transform .1s ease-out, opacity .2s, background .2s, color .2s; }
 .ed-foot button:active:not(:disabled) { transform: scale(.97); }
 .ed-foot button:disabled { opacity: .55; cursor: default; }
-.ed-status { color: var(--muted); margin-right: auto; align-self: center; font-size: 13px; }
+.ed-status { color: var(--muted); flex: 1 1 240px; align-self: center; font-size: 13px; line-height: 1.45; }
 .ed-status:empty { display: none; }
+.ed-status.is-err { color: var(--danger); }
+.ed-foot { flex-wrap: wrap; justify-content: space-between; align-items: center; }
+.ed-actions { display: flex; gap: 12px; flex: none; margin-left: auto; align-items: center; }
+.ed-foot button { flex: none; white-space: nowrap; }
+/* 编辑器同样用高不透明度面板，避免表单文字在蓝色流光背景上发花 */
+#editor { background: rgba(255, 255, 255, .92); }
+[data-theme="dark"] #editor { background: rgba(28, 28, 30, .94); }
+[data-solid="1"] #editor { background: var(--surface-solid) !important; }
+.ed-links-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ed-add-btn { flex: none; cursor: pointer; border: 0; border-radius: 980px; background: var(--fill); color: var(--link); padding: 5px 13px; font-size: 13px; font-weight: 500; transition: background .2s, transform .1s ease-out; }
+.ed-add-btn:hover { background: var(--accent-soft); }
+.ed-add-btn:active { transform: scale(.97); }
+.ed-add-btn:disabled { opacity: .5; cursor: default; }
+
+/* 触屏下弹窗内所有按钮同样满足 44px 命中高度 */
+@media (pointer: coarse) {
+  .ed-foot button, .ed-add-btn, .acct-btn, .auth-back, .ed-close, .modal-close { min-height: 44px; }
+}
 
 .auth { width: min(100% - 32px, 430px); background: rgba(255, 255, 255, .88); }
 [data-theme="dark"] .auth { background: rgba(28, 28, 30, .92); }

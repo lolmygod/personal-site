@@ -40,18 +40,20 @@ export function renderContentJs(content, updatedAt) {
   return '/* 由站主后台发布' + (stamp ? ' · 更新于 ' + stamp : '') + ' */\nwindow.SITE_CONTENT = ' + json + ';\n';
 }
 
-const BLOCKED_PREFIXES = ['/server', '/data', '/tests', '/tools', '/node_modules', '/_build', '/_backup', '/.git', '/.workbuddy'];
-const BLOCKED_FILES = new Set(['/package.json', '/package-lock.json', '/readme.md', '/.gitignore', '/.gitattributes']);
+// 静态资源改为「白名单放行」：Windows 下反斜杠等价于 /，黑名单很容易漏掉 %5c、穿越或编码变体。
+const PUBLIC_FILES = new Set(['/index.html', '/style.css', '/app.js', '/effects.js', '/favicon.ico', '/robots.txt', '/sitemap.xml']);
+const PUBLIC_DIRS = ['/images/', '/assets/', '/media/'];
 
-/** 只对外提供站点静态资源；服务端源码、数据库、依赖、脚本一律 404。 */
-export function isBlockedPath(rawPath) {
-  const p = String(rawPath || '/').toLowerCase();
-  if (BLOCKED_FILES.has(p)) return true;
-  if (BLOCKED_PREFIXES.some((pre) => p === pre || p.startsWith(pre + '/'))) return true;
-  const base = p.split('/').pop() || '';
-  if (base.startsWith('.')) return true;
-  if (/\.(mjs|cjs|sqlite3?|db|env|log|bak|bat|sh|ps1)$/.test(base)) return true;
-  return false;
+/** 只允许站点真正需要的公开文件与素材目录；其余路径（含反斜杠、隐藏文件、上级目录）一律 404。 */
+export function isAllowedStaticPath(rawPath) {
+  const decoded = safeDecode(String(rawPath || ''));
+  if (decoded == null || !decoded.startsWith('/')) return false;
+  if (decoded.includes('\\') || decoded.includes('\0') || decoded.includes('//')) return false;
+  if (decoded === '/') return true;
+  const segments = decoded.split('/').filter(Boolean);
+  if (segments.some((s) => s === '.' || s === '..' || s.startsWith('.'))) return false;
+  if (PUBLIC_FILES.has(decoded)) return true;
+  return PUBLIC_DIRS.some((dir) => decoded.startsWith(dir) && decoded.length > dir.length);
 }
 
 function safeDecode(p) {
@@ -93,10 +95,35 @@ export async function createApp({ store, rootDir, quiet = false }) {
   }
   const dummyHash = await hashPassword(crypto.randomBytes(24).toString('hex'));
 
-  // ---- 基础安全响应头（CSP 关闭：站点依赖内联主题脚本与 CDN 脚本）----
+  // ---- 基础安全响应头（CSP 只放行本站、jsdelivr CDN 与首屏内联主题脚本哈希；禁插件与 base 劫持）----
+  const themeScriptHash = (() => {
+    try {
+      const html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+      const m = html.match(/<script>([\s\S]*?)<\/script>/);
+      return m ? "'sha256-" + crypto.createHash('sha256').update(m[1], 'utf8').digest('base64') + "'" : null;
+    } catch (err) {
+      return null;
+    }
+  })();
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", ...(themeScriptHash ? [themeScriptHash] : []), 'https://cdn.jsdelivr.net'],
+          styleSrc: ["'self'", "'unsafe-inline'"], // GSAP / Lenis 需要设置行内 style
+          imgSrc: ["'self'", 'data:', 'https:'],
+          fontSrc: ["'self'", 'data:'],
+          connectSrc: ["'self'", 'https:'], // 放行 WorkBuddy analytics 上报
+          workerSrc: ["'self'", 'blob:'],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          frameAncestors: ["'self'"],
+          upgradeInsecureRequests: null, // 不在本地 HTTP 下强升子资源到 HTTPS
+        },
+      },
       crossOriginEmbedderPolicy: false,
       strictTransportSecurity: { maxAge: 15552000, includeSubDomains: false },
     })
@@ -225,7 +252,8 @@ export async function createApp({ store, rootDir, quiet = false }) {
     res.status(204).end();
   });
 
-  api.post('/auth/password', passwordLimiter, requireAdmin, async (req, res, next) => {
+  // 先校验登录再进限流：避免未登录脚本刷接口耗尽真正站主的改密额度
+  api.post('/auth/password', requireAdmin, passwordLimiter, async (req, res, next) => {
     try {
       const parsed = passwordSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -281,12 +309,13 @@ export async function createApp({ store, rootDir, quiet = false }) {
     res.send(renderContentJs(content, saved && saved.updatedAt));
   });
 
-  // ---- 静态站点：先挡掉服务端文件，再交给 express.static ----
+  // ---- 静态站点：/api 交给后面的 JSON 404，非 GET/HEAD 交给后续处理，其余先过白名单 ----
   app.use((req, res, next) => {
+    if (req.path === '/api' || req.path.startsWith('/api/')) return next();
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-    const decoded = safeDecode(req.path);
-    if (decoded == null) return res.status(400).type('text/plain; charset=utf-8').send('Bad Request');
-    if (isBlockedPath(decoded)) return res.status(404).type('text/plain; charset=utf-8').send('Not Found');
+    const p = safeDecode(req.path);
+    if (p == null) return res.status(400).type('text/plain; charset=utf-8').send('Bad Request');
+    if (!isAllowedStaticPath(p)) return res.status(404).type('text/plain; charset=utf-8').send('Not Found');
     next();
   });
 

@@ -11,10 +11,21 @@ const vm = require('vm');
 
 const root = path.resolve(__dirname, '..') + path.sep;
 const srcDir = __dirname + path.sep + 'src' + path.sep;
+// 优先用本地 node_modules（devDependencies，可在任意机器复现构建），找不到再回退到本机 Temp 工具目录
 const toolsDir = 'C:/Users/123/AppData/Local/Temp/rust-tools/node_modules';
-const swc = require(path.join(toolsDir, '@swc/core'));
-const { transform: cssTransform } = require(path.join(toolsDir, 'lightningcss'));
+function loadTool(name, resolveSub) {
+  try {
+    const localPath = path.resolve(root, 'node_modules', name, resolveSub || '');
+    if (fs.existsSync(localPath)) return require(localPath);
+    return require(name + (resolveSub ? '/' + resolveSub : ''));
+  } catch (e) {
+    return require(path.join(toolsDir, name, resolveSub || ''));
+  }
+}
+const swc = loadTool('@swc/core');
+const { transform: cssTransform } = loadTool('lightningcss');
 const oxlintCandidates = [
+  path.resolve(root, 'node_modules', 'oxlint', 'bin', 'oxlint'),
   'C:/Users/123/AppData/Local/Temp/rust-tools/node_modules/oxlint/bin/oxlint',
   'C:/Users/123/AppData/Local/Temp/oxlint-pkg/main/package/bin/oxlint'
 ];

@@ -112,7 +112,7 @@
                 a();
             }) : a();
         });
-        var A = document.getElementById("editor"), I = document.getElementById("edWorks"), L = document.getElementById("edStats");
+        var A = document.getElementById("editor"), I = document.getElementById("edWorks"), L = document.getElementById("edStats"), edLinksEl = document.getElementById("edLinks"), addLinkBtn = document.getElementById("addLinkBtn");
         var saveBtn = document.getElementById("saveBtn");
         var editStatus = document.getElementById("editStatus");
         var roleDialog = document.getElementById("roleDialog");
@@ -154,6 +154,10 @@
                 init.body = JSON.stringify(opts.body);
             }
             if (init.method !== "GET") headers["X-Requested-With"] = "ps-admin";
+            var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+            if (ctrl) init.signal = ctrl.signal;
+            var timer = ctrl ? setTimeout(function() { ctrl.abort(); }, opts.timeoutMs || 20000) : 0;
+            var clear = function() { if (timer) clearTimeout(timer); };
             return fetch("/api" + path, init).then(function(res) {
                 return res.text().then(function(text) {
                     var data = {};
@@ -170,11 +174,22 @@
                     }
                     return data;
                 });
-            }, function() {
-                var netErr = new Error("无法连接服务，请检查网络或通过本地服务访问");
-                netErr.status = 0;
-                netErr.code = "NETWORK";
-                throw netErr;
+            }).then(function(v) {
+                clear();
+                return v;
+            }, function(err) {
+                clear();
+                if (err && err.name === "AbortError") {
+                    var te = new Error("请求超时，请稍后重试");
+                    te.status = 0;
+                    te.code = "TIMEOUT";
+                    throw te;
+                }
+                if (err && err.status) throw err;
+                var ne = new Error("无法连接服务，请检查网络后重试");
+                ne.status = 0;
+                ne.code = "NETWORK";
+                throw ne;
             });
         }
 
@@ -288,6 +303,7 @@
                 setBusy(loginSubmit, false, "登录");
                 setBusy(pwSubmit, false, "确认重置");
                 setBusy(logoutBtn, false);
+                restoreFocusIfLost();
             });
         }
 
@@ -416,11 +432,7 @@
                 skills: (data.skills || []).join("\n"),
                 more: (data.more || []).join("\n"),
                 email: data.email,
-                footer: data.footer,
-                l1label: data.links && data.links[0] && data.links[0].label,
-                l1url: data.links && data.links[0] && data.links[0].url,
-                l2label: data.links && data.links[1] && data.links[1].label,
-                l2url: data.links && data.links[1] && data.links[1].url
+                footer: data.footer
             };
             Object.keys(values).forEach(function(key) {
                 var input = A.querySelector('[name="' + key + '"]');
@@ -428,8 +440,12 @@
             });
             renderEditorStats(data.stats);
             renderEditorWorks(data.works);
+            renderEditorLinks(Array.isArray(data.links) ? data.links : []);
             setBusy(saveBtn, false, "保存并发布");
-            if (editStatus) editStatus.textContent = "";
+            if (editStatus) {
+                editStatus.textContent = "";
+                editStatus.classList.remove("is-err");
+            }
             if (!A.open) {
                 A.showModal();
                 updateDialogLock();
@@ -438,6 +454,38 @@
             var first = A.querySelector('[name="name"]');
             first && first.focus();
         }
+
+        function readEditorLinks() {
+            var out = [];
+            if (!edLinksEl) return out;
+            Array.prototype.forEach.call(edLinksEl.querySelectorAll(".ed-stat"), function(el) {
+                out.push({ label: el.querySelector('[name="ll"]').value.trim(), url: el.querySelector('[name="lu"]').value.trim() });
+            });
+            return out;
+        }
+
+        function renderEditorLinks(links) {
+            if (!edLinksEl) return;
+            var list = Array.isArray(links) ? links : [];
+            var count = Math.max(2, Math.min(6, list.length));
+            edLinksEl.textContent = "";
+            for (var n = 0; n < count; n++) {
+                var a = list[n] || {}, i = q("div", "ed-stat");
+                i.appendChild(O("ll", "外链 " + (n + 1) + " 名称", a.label));
+                i.appendChild(O("lu", "外链 " + (n + 1) + " 网址", a.url));
+                edLinksEl.appendChild(i);
+            }
+            if (addLinkBtn) addLinkBtn.disabled = count >= 6;
+        }
+
+        addLinkBtn && addLinkBtn.addEventListener("click", function() {
+            var cur = readEditorLinks().slice(0, 5);
+            cur.push({ label: "", url: "" });
+            renderEditorLinks(cur);
+            var rows = edLinksEl.querySelectorAll(".ed-stat");
+            var last = rows[rows.length - 1];
+            if (last) last.querySelector('[name="ll"]').focus();
+        });
 
         function collectEditor() {
             var works = [], stats = [], links = [];
@@ -454,8 +502,9 @@
                 var v = el.querySelector('[name="sv"]').value.trim(), sfx = el.querySelector('[name="ss"]').value.trim(), lb = el.querySelector('[name="sl"]').value.trim();
                 (v || lb) && stats.push({ value: v, suffix: sfx, label: lb });
             });
-            R("l1label") && R("l1url") && links.push({ label: R("l1label"), url: R("l1url") });
-            R("l2label") && R("l2url") && links.push({ label: R("l2label"), url: R("l2url") });
+            readEditorLinks().forEach(function(l) {
+                if (l.label && l.url) links.push(l);
+            });
             return {
                 name: R("name"), monogram: R("monogram"), role: R("role"), statement: R("statement"), highlight: R("highlight"), intro: R("intro"), status: R("status"), now: R("now"),
                 stats: stats, about: R("about"),
@@ -465,10 +514,22 @@
             };
         }
 
+        function restoreFocusIfLost() {
+            setTimeout(function() {
+                if (document.querySelector("dialog[open]")) return;
+                var a = document.activeElement;
+                if (!a || a === document.body || (a.closest && a.closest("dialog"))) {
+                    var b = document.getElementById("roleBtn");
+                    b && b.focus();
+                }
+            }, 0);
+        }
+
         if (A) {
             document.getElementById("closeBtn").addEventListener("click", function() { A.close(); });
             document.getElementById("cancelBtn").addEventListener("click", function() { A.close(); });
             A.addEventListener("click", function(ev) { ev.target === A && A.close(); });
+            A.addEventListener("close", restoreFocusIfLost);
         }
 
         saveBtn && saveBtn.addEventListener("click", function() {
@@ -479,7 +540,12 @@
                 return;
             }
             setBusy(saveBtn, true, "保存中…");
+            if (editStatus) {
+                editStatus.classList.remove("is-err");
+                editStatus.textContent = "正在保存…";
+            }
             api("/content", { method: "PUT", body: collectEditor() }).then(function() {
+                if (editStatus) editStatus.textContent = "已保存，正在刷新…";
                 try { sessionStorage.setItem("ps_flash", "已保存并发布 · 访客刷新即可看到"); } catch (err) {}
                 location.reload();
             }, function(err) {
@@ -491,7 +557,12 @@
                     return;
                 }
                 setBusy(saveBtn, false, "保存并发布");
-                toast(err && err.message ? err.message : "保存失败，请稍后重试", "err");
+                if (editStatus) {
+                    editStatus.textContent = err && err.message ? err.message : "保存失败，请稍后重试";
+                    editStatus.classList.add("is-err");
+                } else {
+                    toast(err && err.message ? err.message : "保存失败，请稍后重试", "err");
+                }
             });
         });
 
