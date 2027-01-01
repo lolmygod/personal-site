@@ -212,7 +212,7 @@
 <dialog id="roleDialog" class="editor auth" aria-labelledby="roleTitle">
   <div class="ed-head">
     <div>
-      <h3 id="roleTitle">登录</h3>
+      <h3 id="roleTitle" tabindex="-1">登录</h3>
       <p id="roleSub">管理员登录入口，访客无需登录，直接浏览即可。</p>
     </div>
     <button type="button" class="ed-close" id="roleClose" aria-label="关闭">×</button>
@@ -226,13 +226,24 @@
       <button type="submit" class="ed-primary" id="loginSubmit">登录</button>
     </div>
   </form>
-  <div id="acctPanel" class="ed-body auth-body" hidden>
-    <div class="pw-warn" id="pwWarn" hidden><span class="pw-warn-mark" aria-hidden="true">!</span><span>当前仍在使用初始密码 <b>123456</b>，建议立即重置。</span></div>
-    <p class="auth-hint" id="acctHint">当前为管理员模式，访客只能只读浏览。</p>
-    <div class="acct-list">
-      <button type="button" class="acct-btn acct-primary" id="openEditBtn"><span>编辑内容</span><span class="arr" aria-hidden="true">→</span></button>
-      <button type="button" class="acct-btn" id="openPwBtn"><span>重置密码</span><span class="arr" aria-hidden="true">→</span></button>
-      <button type="button" class="acct-btn acct-danger" id="logoutBtn"><span>退出登录</span><span class="arr" aria-hidden="true">→</span></button>
+  <div id="acctPanel" class="ed-body auth-body acct-body" hidden>
+    <div class="pw-warn" id="pwWarn" hidden><span class="pw-warn-mark" aria-hidden="true">!</span><span>仍在使用初始密码 <b>123456</b>，建议重置。</span></div>
+    <div class="acct-group" role="group" aria-label="管理员操作">
+      <button type="button" class="acct-row" id="openEditBtn">
+        <span class="acct-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4.2L19 9.2a2.8 2.8 0 0 0-4.2-4.2L4 15.8V20z"/><path d="M13.5 6.5l4 4"/></svg></span>
+        <span class="acct-label">编辑内容</span>
+        <svg class="acct-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+      <button type="button" class="acct-row" id="openPwBtn">
+        <span class="acct-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15.5" r="4.2"/><path d="M11.2 12.3L20 3.5M17 6.5l3 3M14.4 9.1l2 2"/></svg></span>
+        <span class="acct-label">重置密码</span>
+        <svg class="acct-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+      <button type="button" class="acct-row acct-row-danger" id="logoutBtn">
+        <span class="acct-ico acct-ico-danger" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4H19a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4.5"/><path d="M10 8l-4 4 4 4M6.5 12H15"/></svg></span>
+        <span class="acct-label">退出登录</span>
+        <svg class="acct-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
     </div>
   </div>
   <form id="pwPanel" class="ed-body auth-body" novalidate hidden>

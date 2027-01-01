@@ -246,7 +246,7 @@
                 loginErr.textContent = note || "";
             } else if (panel === "acct") {
                 roleTitle.textContent = "管理员模式";
-                roleSub.textContent = "已登录 " + (roleState.username || "admin") + " · 仅你可修改并发布内容";
+                roleSub.textContent = "已登录 " + (roleState.username || "admin") + " · 仅你可修改内容，访客只读";
                 pwWarn.hidden = !roleState.defaultPassword;
                 setBusy(loginSubmit, false, "登录");
                 setBusy(pwSubmit, false, "确认重置");
@@ -267,8 +267,8 @@
             }
             var root = panel === "login" ? loginPanel : panel === "pw" ? pwPanel : acctPanel;
             var target = focusName && root.querySelector('[name="' + focusName + '"]');
-            if (!target && panel === "acct") target = document.getElementById("openEditBtn");
-            target && target.focus();
+            if (!target && panel === "acct") target = roleTitle;
+            target && target.focus({ preventScroll: true });
         }
 
         roleBtn && roleBtn.addEventListener("click", function() {
@@ -286,8 +286,7 @@
             document.getElementById("pwCancel").addEventListener("click", function() { showRolePanel("acct"); });
             document.getElementById("pwBack").addEventListener("click", function() {
                 showRolePanel("acct");
-                var back = document.getElementById("openEditBtn");
-                back && back.focus();
+                roleTitle.focus({ preventScroll: true });
             });
             roleDialog.addEventListener("click", function(ev) { ev.target === roleDialog && roleDialog.close(); });
             roleDialog.addEventListener("close", function() {
