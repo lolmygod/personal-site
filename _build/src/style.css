@@ -2260,7 +2260,7 @@ html.dlg-locked {
 .role-btn[hidden] { display: none !important; }
 .role-btn.is-admin { background: var(--accent-soft); color: var(--link); }
 .role-btn.is-admin:hover { background: var(--accent-soft); }
-.role-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--accent-soft); flex: none; }
+.role-btn .role-icon { display: block; flex: none; }
 
 .ed-primary { color: var(--on-accent) !important; }
 .ed-foot button { transition: transform .1s ease-out, opacity .2s, background .2s, color .2s; }

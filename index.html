@@ -12,7 +12,7 @@
 <meta property="og:description" content="一句话说清你能为谁带来什么价值；写成主张，不写履历。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230B0C0E'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23D9C2A3' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23D9C2A3'/%3E%3C/svg%3E">
 <script>/* 首绘前恢复用户上次选择的主题，避免回访者先渲染浅色再跳成深色 */(function(){try{var t=localStorage.getItem("site-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
-<link rel="stylesheet" href="style.css?v=v69233167">
+<link rel="stylesheet" href="style.css?v=v70544411">
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -22,7 +22,7 @@
 
 <div id="demoNotice" role="region" aria-label="示例内容提示">
   <div class="wrap">
-    <span id="demoNoticeText">当前为示例内容 — 站主登录后可编辑并发布。</span>
+    <span id="demoNoticeText">当前为示例内容 — 管理员登录后可编辑并发布。</span>
     <button type="button" id="noticeDismiss" aria-label="关闭提示">知道了</button>
   </div>
 </div>
@@ -38,7 +38,7 @@
         <a href="#contact">联系</a>
       </nav>
       <button class="pill-btn theme-btn" id="themeBtn" type="button" aria-label="切换深浅主题" title="切换深浅主题">◐</button>
-      <button class="pill-btn role-btn" id="roleBtn" type="button" aria-haspopup="dialog" aria-label="站主登录">站主登录</button>
+      <button class="pill-btn role-btn" id="roleBtn" type="button" aria-haspopup="dialog" aria-label="登录（当前为访客模式）"><svg class="role-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5.4 19.6c.8-3.3 3.4-5 6.6-5s5.8 1.7 6.6 5"/></svg><span>登录</span></button>
     </div>
   </div>
 </header>
@@ -212,8 +212,8 @@
 <dialog id="roleDialog" class="editor auth" aria-labelledby="roleTitle">
   <div class="ed-head">
     <div>
-      <h3 id="roleTitle">站主登录</h3>
-      <p id="roleSub">仅站主可登录并修改内容；访客无需登录，直接浏览。</p>
+      <h3 id="roleTitle">登录</h3>
+      <p id="roleSub">管理员登录入口，访客无需登录，直接浏览即可。</p>
     </div>
     <button type="button" class="ed-close" id="roleClose" aria-label="关闭">×</button>
   </div>
@@ -255,11 +255,11 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 
-<script src="content.js?v=v69233167"></script>
-<script src="app.js?v=v69233167"></script>
+<script src="content.js?v=v70544411"></script>
+<script src="app.js?v=v70544411"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/gsap@3/dist/ScrollTrigger.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"></script>
-<script defer src="effects.js?v=v69233167"></script>
+<script defer src="effects.js?v=v70544411"></script>
 </body>
 </html>

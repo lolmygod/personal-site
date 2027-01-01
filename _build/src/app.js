@@ -131,8 +131,10 @@
         var logoutBtn = document.getElementById("logoutBtn");
         var toastTimer = 0;
         var roleState = { role: "visitor", username: "", defaultPassword: false };
-        var NOTICE_VISITOR = "当前为示例内容 — 站主登录后可编辑并发布。";
+        var NOTICE_VISITOR = "当前为示例内容 — 管理员登录后可编辑并发布。";
         var NOTICE_ADMIN = "当前为示例内容 — 点「编辑内容」发布后即可消失。";
+        var ICON_GUEST = '<svg class="role-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5.4 19.6c.8-3.3 3.4-5 6.6-5s5.8 1.7 6.6 5"/></svg>';
+        var ICON_ADMIN = '<svg class="role-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2l6.8 2.5v5.4c0 4.3-2.8 7.7-6.8 9.4-4-1.7-6.8-5.1-6.8-9.4V5.7L12 3.2z"/><path d="M9.1 11.9l2 2 3.8-3.9"/></svg>';
 
         function toast(msg, kind) {
             if (!toastEl) return;
@@ -209,16 +211,9 @@
             document.documentElement.setAttribute("data-role", isAdmin ? "admin" : "visitor");
             if (roleBtn) {
                 roleBtn.classList.toggle("is-admin", isAdmin);
-                roleBtn.setAttribute("aria-label", isAdmin ? "管理员模式 · 打开管理员面板" : "站主登录");
-                roleBtn.textContent = "";
-                if (isAdmin) {
-                    var dot = q("span", "role-dot");
-                    dot.setAttribute("aria-hidden", "true");
-                    roleBtn.appendChild(dot);
-                    roleBtn.appendChild(document.createTextNode("管理员"));
-                } else {
-                    roleBtn.appendChild(document.createTextNode("站主登录"));
-                }
+                roleBtn.setAttribute("aria-label", isAdmin ? "管理员模式 · 打开管理员面板" : "登录（当前为访客模式）");
+                roleBtn.innerHTML = isAdmin ? ICON_ADMIN : ICON_GUEST;
+                roleBtn.appendChild(document.createTextNode(isAdmin ? "管理员" : "登录"));
             }
             var notice = document.getElementById("demoNoticeText");
             if (notice) notice.textContent = isAdmin ? NOTICE_ADMIN : NOTICE_VISITOR;
@@ -246,8 +241,8 @@
             acctPanel.hidden = panel !== "acct";
             pwPanel.hidden = panel !== "pw";
             if (panel === "login") {
-                roleTitle.textContent = "站主登录";
-                roleSub.textContent = "仅站主可登录并修改内容；访客无需登录，直接浏览。";
+                roleTitle.textContent = "登录";
+                roleSub.textContent = "管理员登录入口，访客无需登录，直接浏览即可。";
                 loginErr.textContent = note || "";
             } else if (panel === "acct") {
                 roleTitle.textContent = "管理员模式";
