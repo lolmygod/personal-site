@@ -1,12 +1,42 @@
 # 个人主页 · Personal Site
 
-双主题（黑金 / 白蓝）个人作品集主页：**WebGL 流动光丝背景 + Apple 毛玻璃材质 + 可拨动金属铭牌 + 横向作品钉屏展廊**。零前端框架、零运行时框架依赖（仅通过 CDN 引入 GSAP 与 Lenis 动效库，断网时文字与布局仍完整可读）。
+双主题（黑金 / 白蓝）个人作品集主页：**WebGL 流动光丝背景 + Apple 毛玻璃材质 + 可拨动金属铭牌 + 横向作品钉屏展廊**，带 **访客只读 / 站主登录后编辑发布** 两种模式。零前端框架（仅通过 CDN 引入 GSAP 与 Lenis 动效库，断网时文字与布局仍完整可读）；内容服务端是一个单端口 Node 服务（Express 5 + SQLite），不依赖任何外部数据库。
 
 **在线预览**：https://my-personal-site-91364.app.workbuddy.host/?sharecode=ODFCXCOQDR
+
+| 站主登录（访客看不到编辑入口） | 管理员面板（深色） |
+|---|---|
+| ![登录弹窗](docs/auth-login-light.png) | ![管理员面板](docs/auth-admin-dark.png) |
 
 | 暗色 · 黑金狂野（暖金透入毛玻璃） | 亮色 · 白蓝沉稳（冰蓝透入毛玻璃） |
 |---|---|
 | ![暗色预览](docs/preview-dark.png) | ![亮色预览](docs/preview-light.png) |
+
+## 管理员 / 访客模式（v22）
+
+- **访客（默认）**：右上角只有「站主登录」，页面里没有任何编辑按钮；内容来自服务端已发布的 `content.js`，作品弹窗、主题切换、圆盘手势等体验不变。
+- **站主（管理员）**：点「站主登录」输入账号密码 → 右上角变成带状态点的「管理员」胶囊 → 管理员面板里有 **编辑内容 / 重置密码 / 退出登录** 三项。编辑后点「保存并发布」，写入数据库并立即对访客生效（访客刷新即可看到）。
+- **默认账号**：`admin` / `123456`（首次启动自动用 Argon2id 哈希写入数据库，**不存明文**）。登录后管理员面板会提示「仍在使用初始密码」，请在「重置密码」里改掉。
+- **重置密码**：在管理员面板内操作，必须验证 **当前账号 + 当前密码**（初始即 `admin` / `123456`）再设新密码（至少 6 位、不能与当前密码相同）。改密后**其他设备/浏览器上的旧登录立即失效**（会话里带密码纪元，改密即作废）。
+- **服务端才是判据**：访客即使绕过界面直接调 `PUT /api/content`、`POST /api/auth/password`，未登录一律 `401`；不是靠隐藏按钮做安全。
+
+### 接口与安全
+
+| 方法与路径 | 权限 | 说明 |
+|---|---|---|
+| `GET /content.js` | 公开 | 从数据库现取已发布内容（`Cache-Control: no-store`，`<` 转义为 `\u003c` 防脚本注入） |
+| `GET /api/auth/session` | 公开 | `{ authenticated, role, username?, defaultPassword? }` |
+| `POST /api/auth/login` | 公开（限流） | `{ username, password }` → 成功后下发签名 Cookie 会话（`HttpOnly`、`SameSite=Lax`、HTTPS 下自动加 `Secure`） |
+| `POST /api/auth/logout` | 公开 | 清除会话 Cookie（204） |
+| `POST /api/auth/password` | 管理员（限流） | `{ username, currentPassword, newPassword }`，验证当前凭据并更新密码纪元 |
+| `PUT /api/content` | 管理员 | 保存整份站点内容，经 Zod 白名单校验后入库 |
+
+- **密码学**：校验用 `@node-rs/argon2`（Argon2id，19 MiB / 2 轮 / 1 并行度）；会话用 `cookie-session` 签名 Cookie（HMAC，密钥首次启动随机生成并存库），只保存 `{ uid, 密码纪元 }`。
+- **跨站请求防护**：所有写接口必须带自定义头 `X-Requested-With: ps-admin`（跨站会触发预检而被拦）、`Origin` 存在时必须与 `Host` 同源、请求体必须为 `application/json`；叠加 `SameSite=Lax` Cookie。
+- **暴力破解**：`express-rate-limit`，同一 IP 10 分钟内登录失败 8 次 / 重置密码失败 6 次即 `429`（成功请求不计数）。
+- **内容校验**（`server/schema.mjs`）：只收白名单字段，未知字段剥掉；字符串逐项限长；外链只允许 `http(s)://`、`mailto:` 或 `/`、`./`、`../` 站内路径；作品截图只允许 `http(s)` 或相对路径（挡掉 `javascript:`、`data:`、`//host`）；整包上限 128 KB。
+- **静态资源隔离**：`server/`、`tests/`、`data/`、`package*.json`、`README.md`、`node_modules/`、`_build/`、`_backup/`、`.git/` 及 `*.mjs / *.db / *.bat` 等一律 404，不随站点泄露。
+- **安全响应头**：`helmet`（`nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy`、HSTS 等；站点依赖内联主题脚本与 CDN，故未启用 CSP）。
 
 ## 特点
 
@@ -18,25 +48,35 @@
   - 可访问性：支持 `prefers-reduced-motion` 与 `prefers-contrast: more`；`?solid=1` 可手动切换实底模式。
 - **横向作品钉屏展廊**：桌面端下滚时作品区钉住并横向推进，点击进入详情弹窗（`←` `→` 切换）；手机端自动退化为原生横滑卡片流。
 - **点火火箭「回到顶部」**：毛玻璃胶囊按钮 + 圆头小火箭，点击火箭点火升空并平滑回到页首。
+- **管理员 / 访客双模式**：访客只读无编辑入口；站主登录后（`admin` / `123456`，可重置）在管理员面板里编辑并发布，服务端鉴权、限流、内容校验、SQLite 持久化。
 
 ## 快速开始
 
-无需安装任何软件：**双击 `index.html`** 即可在现代浏览器中打开。
+```bash
+npm install
+npm start          # → http://127.0.0.1:3000
+```
 
-### 修改内容
+- 第一次启动会自动创建 `data/site.db`（SQLite 单文件）、写入管理员 `admin / 123456`，并用根目录的 `content.js` 作为初始内容。可用环境变量 `PORT`、`HOST`、`SITE_DB` 覆盖端口 / 监听地址 / 数据库位置。
+- 直接双击 `index.html` 仍可离线预览，但只能浏览（访客模式）：没有服务端就没有登录与保存，右上角登录入口会隐藏。
+- 线上发布：本目录是一个单端口 Node 服务（`package.json` 的 `start` 脚本），`data/` 与 `node_modules/` 不进仓库；首次上线后内容以线上数据库为准，`content.js` 只在数据库为空时当种子。
 
-所有文字、作品、邮箱和链接都集中在 **`content.js`**（未压缩）中：
+### 修改内容（管理员模式）
 
-- 方式一：直接用记事本或任意编辑器打开 `content.js` 修改引号内的文字；
-- 方式二：打开网页右上角「**编辑内容**」，在表单里填写后点击「下载配置」，用下载的 `content.js` 覆盖原文件。
+1. 打开站点 → 右上角「**站主登录**」→ 输入 `admin` / `123456`；
+2. 在「管理员模式」面板点「**编辑内容**」，改完点「**保存并发布**」→ 页面自动刷新，访客刷新即可看到；
+3. 在管理员面板点「**重置密码**」，填当前账号、当前密码（初始 `admin` / `123456`）+ 新密码 → 确认重置；之后旧密码与其它设备上的登录立即失效；
+4. 「**退出登录**」回到访客视图（右上角恢复「站主登录」）。
 
-### 一键备份与还原（Windows 本地可选）
+> 也可以直接改 `content.js`（它仍是仓库里的种子内容，永不压缩），但只对「数据库为空的新环境」生效；线上内容以管理员后台保存进数据库的版本为准。
 
-双击 `backup.bat` 把当前全部文件备份到 `_backup\日期时间\`；双击 `restore.bat` 回到最近一次完整备份（还原前会自动另存当前版本）。备份脚本不参与网页运行。
+### 一键备份与还原（Windows 本地可选，旧版静态工具）
+
+`backup.bat` / `restore.bat` 只覆盖 5 个静态站点文件（`index.html`、`style.css`、`app.js`、`effects.js`、`content.js`），不包含 `server/` 与 `data/site.db`。服务端代码请用 git 备份；线上内容建议定期在管理员后台核对或手动复制 `data/site.db`。备份脚本不参与网页运行。
 
 ## 开发与构建（可选）
 
-只有想改动画、样式或结构时才需要构建。干净可读的源码在 `_build/src/`，根目录的 `app.js`、`effects.js`、`style.css` 是构建产物。
+只有想改动画、样式或前端结构时才需要构建。干净可读的源码在 `_build/src/`，根目录的 `app.js`、`effects.js`、`style.css` 是构建产物；服务端源码在 `server/`（直接运行，无需构建）。
 
 - 构建链全部使用 **Rust 原生工具**：**oxlint**（静态查错：`no-undef` / `no-redeclare` / `no-const-assign`）、**SWC**（压缩 JS）、**LightningCSS**（压缩 CSS）。
 - 构建命令：
@@ -46,21 +86,68 @@
   ```
 
   脚本会自动运行 oxlint（报错即中止）、压缩 JS/CSS 并刷新资源版本号 `?v=` 防缓存。`content.js` 永不压缩。依赖工具可通过 `npm i -D oxlint @swc/core lightningcss` 安装（`_build/build.js` 顶部路径变量可按安装位置调整）。
+- 服务端接口测试（真实启动进程 + 临时数据库，不影响 `data/site.db`）：
+
+  ```bash
+  npm test
+  ```
 
 ## 目录结构
 
 ```text
-├─ index.html          页面结构与语义 HTML
+├─ index.html          页面结构与语义 HTML（含登录 / 管理员面板 / 编辑器弹窗）
 ├─ style.css           构建后的压缩样式
-├─ app.js              内容渲染与「编辑内容」表单逻辑
+├─ app.js              内容渲染 + 管理员/访客模式（登录、管理员面板、编辑器保存、重置密码）
 ├─ effects.js          WebGL 光丝背景、GSAP 滚动叙事、铭牌手势、火箭按钮等动效
-├─ content.js          ★ 全部文案与配置（改这里）
-├─ backup.bat          一键备份
-├─ restore.bat         一键还原
-└─ _build/
-   ├─ build.js         Rust 工具链构建脚本
-   └─ src/             未压缩可读源码（HTML / CSS / app.js / effects.js）
+├─ content.js          ★ 种子内容（数据库为空时用它初始化；之后以数据库为准）
+├─ server/             ★ 服务端（Node 单端口 HTTP 服务，直接运行）
+│  ├─ index.mjs        启动入口：读 PORT / HOST / SITE_DB，监听 0.0.0.0
+│  ├─ app.mjs          Express 应用：安全头、CSRF/Origin、会话、限流、API、动态 content.js、静态白名单
+│  ├─ store.mjs        SQLite 存储（sql.js，写入后原子落盘）：设置 / 内容 / 管理员
+│  ├─ schema.mjs       Zod 内容白名单与字段校验
+│  └─ auth.mjs         Argon2id 哈希与校验
+├─ tests/
+│  └─ server.test.mjs  接口自动化测试（node --test，7 组用例）
+├─ package.json / package-lock.json
+├─ data/               运行时生成（已 gitignore）：site.db
+├─ docs/               预览与登录/管理员面板截图
+├─ _build/
+│  ├─ build.js         Rust 工具链构建脚本
+│  └─ src/             未压缩可读前端源码（HTML / CSS / app.js / effects.js）
+└─ _backup/            各版本存档
 ```
+
+## 2027-01-01 管理员 / 访客模式（v22）
+
+**为什么不是 Rust 服务端**：需求首选 Rust，但 WorkBuddy 发布沙箱只原生构建 Node.js / Python / Go / static（单端口、无外部数据库）；Rust 只能交叉编译 Linux 二进制塞进 Node 壳里绕过支持范围，既无法本地跑真（Linux 二进制），也押注沙箱架构/glibc，交付风险高于收益。因此采用发布环境原生支持的 **Node 20+**，认证与存储全部用成熟轮子而非手写：`express` 5、`zod` 4、`@node-rs/argon2`（**Rust 实现的 Argon2id**）、`cookie-session`、`express-rate-limit`、`helmet`、`sql.js`（SQLite WASM，免原生编译）、`write-file-atomic`。
+
+- **存储**：`data/site.db` 三张表——`settings`（会话签名密钥）、`content`（单行 JSON + 更新时间）、`admin`（用户名、Argon2id 哈希、密码纪元、是否仍是初始密码）。每次写入全库导出后原子替换文件。
+- **会话**：`ps_session` 签名 Cookie，`HttpOnly` + `SameSite=Lax` + `path=/`，HTTPS 下自动带 `Secure`；内容 `{ uid, epoch }`，管理员每次请求对照数据库的 `password_changed_at`，改密即令所有旧 Cookie 失效；有效期 7 天。
+- **前端**：`_build/src/app.js` 新增 `api()`、`refreshSession()`、管理员面板（登录 / 三面板切换 / 重置密码 / 退出）、编辑器改为 `PUT /api/content` 保存并刷新；`index.html` 新增 `#roleDialog` 与 `#toast`，移除旧的「下载配置」；示例提示条按角色切换文案；登录弹窗面板提高不透明度（亮 88% / 暗 92%）保证正文与错误提示可读。
+- **视觉**：新增 `role-btn`（管理员态着色 + 状态点）、管理员面板列表按钮、初始密码警告条、状态提示 toast，全部沿用既有毛玻璃变量与按压反馈（按钮 `scale(.97)`、列表 `scale(.985)`，`prefers-reduced-motion` 下全局关闭动画）。
+
+### 验证记录（2027-01-01，全部本机实测）
+
+- **构建**：oxlint `0 warnings / 0 errors`；`app.js` 34.3 KB → 20.9 KB，`style.css` 38.4 KB → 30.6 KB。
+- **接口测试** `npm test`：7/7 通过（真实子进程 + 临时 DB）——
+  1. 访客只读：首页 / `content.js` 200，`/package.json`、`/server/*`、`/data/*`、`/tests/*`、`README.md`、`backup.bat`、`/.git/config` 均 404，未知接口 JSON 404；
+  2. 未登录 `PUT /api/content` → 401；缺自定义头 / 跨站 Origin / 协议不符 → 403；`text/plain` → 415；坏 JSON → 400；
+  3. 管理员保存后访客（无 Cookie）`content.js` 立即是新内容，`</script>` 在输出中变为 `\u003c/script>`，未知字段被剥掉，管理员会话不掉线；
+  4. 危险链接（`javascript:` / `data:` / `//host`）、超长字段、超量作品、非法邮箱 → 400 且内容不被污染；140 KB 请求体 → 413；
+  5. 重置密码：过短 / 与当前相同 → 400，错当前密码或错账号 → 401；成功后改密前签发的旧 Cookie 调用写入 → 401 `SESSION_EXPIRED`，旧密码登录 401，新密码登录 200 且 `defaultPassword=false`；
+  6. 同一 IP 连续 8 次错误登录后第 9 次 → 429，其他 IP 不受影响；
+  7. 退出 204 并清 Cookie；杀掉进程重启后 SQLite 里的新密码、新内容、会话密钥都保留。
+- **无头 Edge（CDP，1440×960 桌面 + 390×844 触屏）**：36 项断言全部通过，0 未捕获异常、0 `console.error`——
+  - 访客初始：`data-role=visitor`、无 `#editBtn`、提示条为「站主登录后可编辑并发布」、无横向溢出；
+  - 登录：错密码内联提示「账号或密码不正确」不关窗；`admin/123456` → 管理员面板、初始密码提醒可见、右上角变金色/蓝色「管理员」胶囊；
+  - 编辑器回填 3 作品 / 3 指标，按钮为「保存并发布」；改名字 + 标题 + 强调词保存后自动刷新，新名字立刻出现在首屏，提示条消失，toast「已保存并发布 · 访客刷新即可看到」；
+  - 重置密码：两次新密码不一致、少于 6 位在前端拦截；当前密码错误被服务端拒绝；成功后初始密码提醒消失；
+  - 退出后浏览器无 `ps_session` Cookie；访客刷新看到已发布内容；页面内直接 `fetch PUT /api/content` → 401 `UNAUTHENTICATED` 且内容未变；旧密码 123456 登录失败，新密码成功；
+  - 移动端：390 宽无横向溢出，胶囊高 44 px，登录弹窗完整落在视口内（left 20 / right 370 / bottom 625）；作品详情弹窗仍正常打开；
+  - 可访问性：弹窗输入框全部有关联 label、按钮均有可读名称、有 `aria-live` 播报区。
+- **离线双击 `index.html`**：`data-role=visitor`、登录按钮隐藏、3 张作品卡正常渲染、0 异常（纯静态环境无法登录，只能访客预览）。
+- **新增配色对比度（WCAG 2.x，按合成后的弹窗底色计算）**：亮色 正文 15.13 / 次要说明 4.56 / 错误与退出 5.59 / 主按钮白字 4.70；暗色 正文 15.63 / 次要说明 7.19 / 错误与退出 6.75 / 主按钮 12.02——全部 ≥ AA 4.5。弹窗底色为亮 `rgba(255,255,255,.88)`、暗 `rgba(28,28,30,.92)`，避免焦玻璃面板被背景大色块冲淡。
+- **已知边界**：`cookie-session` 是无状态签名 Cookie，「退出登录」只清除当前浏览器 Cookie；若担心 Cookie 被窃取，改密会让全部旧会话立即失效。站点静态 HTML 的 `<title>` / OG meta 仍是构建时从种子 `content.js` 注入的，管理员改站名后只用前端 JS 更新浏览器标题，爬虫视角的 meta 不随后台保存变化（需要的话改完种子后重新构建）。
 
 ## 2026-12-31 稳定性与无障碍优化（v21）
 
@@ -69,7 +156,7 @@
 - **弹窗彻底锁背景滚动**：打开作品/编辑弹窗时对 `<html>` 加 `.dlg-locked`（`overflow:hidden`）并 `lenis.stop()`；关闭时移除锁、`lenis.start()` 并同步回锁定时的 `scrollY`。
 - **无 GSAP 时展廊可横滑**：`.h-wrap` 默认 `overflow: auto visible` + `scroll-snap`，仅 `html.h-pin-on` 时 `overflow: visible`；提示文案按实际模式在「左右滑动」与「向下滚动横向浏览」间切换并带项目数。
 - **无障碍与细节**：装饰圆盘去掉 `tabindex` / `role`（不再出现 `aria-hidden` 内可聚焦项，也不再占 Tab 位）；卡片 `A+` 文字改 `#0066d6`（对比度 4.31 → 4.98）；示例提示条补 `role=region` 并把正文加深到 `#0056B3`（对比度 5.68）且移动端并排不折行错位；触屏设备按钮/链接 `min-height: 44px`（桌面不变）；作品图加 `loading=lazy`/`decoding=async` 与加载失败回退；外链仅放行 `http(s):`、`mailto:` 与相对路径。
-- **构建时静态 meta**：`_build/build.js` 从 `content.js` 注入 `<title>`、`meta[name=description]`、`og:title`、`og:description`（爬虫不跑 JS 也能拿到正确描述）；可选在 `content.js` 里加 `"ogImage": "images/og.png"` 注入 `og:image`（注意：「编辑内容」下载的 `content.js` 不含 `ogImage` 字段，配了的话下载后手动保留这一行）。
+- **构建时静态 meta**：`_build/build.js` 从 `content.js` 注入 `<title>`、`meta[name=description]`、`og:title`、`og:description`（爬虫不跑 JS 也能拿到正确描述）；可选在 `content.js` 里加 `"ogImage": "images/og.png"` 注入 `og:image`（注意：v22 起编辑器改为后台保存，服务端会自动保留已有 `ogImage` 字段，无需手动处理）。
 
 ### 本地实测记录（无头 Edge 159 + CDP，对构建产物开本地 HTTP 服务实测）
 - 构建：oxlint **0 警告 0 错误**；页面 **0 JS 异常**、`window.__fxErrors` 为空。

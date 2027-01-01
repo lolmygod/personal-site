@@ -22,7 +22,7 @@
 
 <div id="demoNotice" role="region" aria-label="示例内容提示">
   <div class="wrap">
-    <span>当前为示例内容 — 点「编辑内容」填入你自己的信息即可消失。</span>
+    <span id="demoNoticeText">当前为示例内容 — 站主登录后可编辑并发布。</span>
     <button type="button" id="noticeDismiss" aria-label="关闭提示">知道了</button>
   </div>
 </div>
@@ -38,7 +38,7 @@
         <a href="#contact">联系</a>
       </nav>
       <button class="pill-btn theme-btn" id="themeBtn" type="button" aria-label="切换深浅主题" title="切换深浅主题">◐</button>
-      <button class="pill-btn" id="editBtn" type="button">编辑<span class="sm-hide">内容</span></button>
+      <button class="pill-btn role-btn" id="roleBtn" type="button" aria-haspopup="dialog" aria-label="站主登录">站主登录</button>
     </div>
   </div>
 </header>
@@ -169,7 +169,7 @@
   <div class="ed-head">
     <div>
       <h3 id="editorTitle">编辑网站内容</h3>
-      <p>填完点「下载配置」，用下载的文件覆盖 <code>content.js</code>，刷新即可。</p>
+      <p>保存后立即发布，访客刷新页面即可看到。</p>
     </div>
     <button type="button" class="ed-close" id="closeBtn" aria-label="关闭">×</button>
   </div>
@@ -202,10 +202,56 @@
     </div>
   </div>
   <div class="ed-foot">
+    <span class="ed-status" id="editStatus" role="status" aria-live="polite"></span>
     <button type="button" class="ed-secondary" id="cancelBtn">取消</button>
-    <button type="button" class="ed-primary" id="downloadBtn">下载配置</button>
+    <button type="button" class="ed-primary" id="saveBtn">保存并发布</button>
   </div>
 </dialog>
+
+<dialog id="roleDialog" class="editor auth" aria-labelledby="roleTitle">
+  <div class="ed-head">
+    <div>
+      <h3 id="roleTitle">站主登录</h3>
+      <p id="roleSub">仅站主可登录并修改内容；访客无需登录，直接浏览。</p>
+    </div>
+    <button type="button" class="ed-close" id="roleClose" aria-label="关闭">×</button>
+  </div>
+  <form id="loginPanel" class="ed-body auth-body" novalidate>
+    <label>账号<input name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="64"></label>
+    <label>密码<input name="password" type="password" autocomplete="current-password" maxlength="128"></label>
+    <p class="auth-err" id="loginErr" role="alert" aria-live="assertive"></p>
+    <div class="ed-foot auth-foot">
+      <button type="button" class="ed-secondary" id="loginCancel">取消</button>
+      <button type="submit" class="ed-primary" id="loginSubmit">登录</button>
+    </div>
+  </form>
+  <div id="acctPanel" class="ed-body auth-body" hidden>
+    <div class="pw-warn" id="pwWarn" hidden><span class="pw-warn-mark" aria-hidden="true">!</span><span>当前仍在使用初始密码 <b>123456</b>，建议立即重置。</span></div>
+    <p class="auth-hint" id="acctHint">当前为管理员模式，访客只能只读浏览。</p>
+    <div class="acct-list">
+      <button type="button" class="acct-btn acct-primary" id="openEditBtn"><span>编辑内容</span><span class="arr" aria-hidden="true">→</span></button>
+      <button type="button" class="acct-btn" id="openPwBtn"><span>重置密码</span><span class="arr" aria-hidden="true">→</span></button>
+      <button type="button" class="acct-btn acct-danger" id="logoutBtn"><span>退出登录</span><span class="arr" aria-hidden="true">→</span></button>
+    </div>
+  </div>
+  <form id="pwPanel" class="ed-body auth-body" novalidate hidden>
+    <button type="button" class="auth-back" id="pwBack">← 返回管理员面板</button>
+    <p class="auth-hint">验证当前账号与密码后设置新密码；修改后其他设备上的登录会失效。</p>
+    <label>账号<input name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="64" value="admin"></label>
+    <label>当前密码<input name="current" type="password" autocomplete="current-password" maxlength="128"></label>
+    <div class="ed-grid">
+      <label>新密码（至少 6 位）<input name="next" type="password" autocomplete="new-password" maxlength="128"></label>
+      <label>确认新密码<input name="confirm" type="password" autocomplete="new-password" maxlength="128"></label>
+    </div>
+    <p class="auth-err" id="pwErr" role="alert" aria-live="assertive"></p>
+    <div class="ed-foot auth-foot">
+      <button type="button" class="ed-secondary" id="pwCancel">取消</button>
+      <button type="submit" class="ed-primary" id="pwSubmit">确认重置</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 
 <script src="content.js?v=dev"></script>

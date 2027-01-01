@@ -112,114 +112,397 @@
                 a();
             }) : a();
         });
-        var A = document.getElementById("editor"), I = document.getElementById("edWorks"), L = document.getElementById("edStats"), editBtnEl = document.getElementById("editBtn");
-        editBtnEl && "function" == typeof A.showModal ? (editBtnEl.addEventListener("click", function() {
-            Object.keys(t = {
-                name: (e = window.SITE_CONTENT || {}).name,
-                monogram: e.monogram,
-                role: e.role,
-                status: e.status,
-                statement: e.statement,
-                highlight: e.highlight,
-                intro: e.intro,
-                now: e.now,
-                about: e.about,
-                skills: (e.skills || []).join("\n"),
-                more: (e.more || []).join("\n"),
-                email: e.email,
-                footer: e.footer,
-                l1label: e.links && e.links[0] && e.links[0].label,
-                l1url: e.links && e.links[0] && e.links[0].url,
-                l2label: e.links && e.links[1] && e.links[1].label,
-                l2url: e.links && e.links[1] && e.links[1].url
-            }).forEach(function(e) {
-                var n = A.querySelector('[name="' + e + '"]');
-                n && (n.value = null == t[e] ? "" : String(t[e]));
-            }), function(e) {
-                L.textContent = "";
-                for(var t = Math.max(3, Array.isArray(e) ? e.length : 0), n = 0; n < t; n++){
-                    var a = e && e[n] || {}, i = q("div", "ed-stat"), l = q("div", "ed-grid-3");
-                    l.appendChild(O("sv", "数字", a.value)), l.appendChild(O("ss", "单位", a.suffix)), l.appendChild(O("sl", "说明", a.label)), i.appendChild(l), L.appendChild(i);
-                }
-            }(e.stats), function(e) {
-                I.textContent = "";
-                for(var t = Math.max(3, Array.isArray(e) ? e.length : 0), n = 0; n < t; n++){
-                    var a = e && e[n] || {}, i = q("div", "ed-work");
-                    i.appendChild(q("div", "ed-work-title", "作品 " + (n + 1)));
-                    var l = q("div", "ed-grid");
-                    l.appendChild(O("year", "年份", a.year)), l.appendChild(O("tag", "标签", a.tag)), l.appendChild(O("metric", "结果数字（如“3 周上线”）", a.metric)), l.appendChild(O("link", "项目网址（可选）", a.link)), l.appendChild(O("image", "截图路径（可选，如 images/1.png）", a.image)), i.appendChild(l), i.appendChild(O("title", "标题", a.title)), i.appendChild(O("summary", "一句话摘要", a.summary)), i.appendChild(O("detail", "详情说明", a.detail, 2)), I.appendChild(i);
-                }
-            }(e.works), A.showModal(), updateDialogLock();
-            var e, t, n = A.querySelector('[name="name"]');
-            n && n.focus();
-        }), document.getElementById("closeBtn").addEventListener("click", function() {
-            A.close();
-        }), document.getElementById("cancelBtn").addEventListener("click", function() {
-            A.close();
-        }), A.addEventListener("click", function(e) {
-            e.target === A && A.close();
-        }), document.getElementById("downloadBtn").addEventListener("click", function() {
-            var e, t, n, a = "/* 网站内容配置（由「编辑内容」生成）。 */\nwindow.SITE_CONTENT = " + JSON.stringify((e = [], Array.prototype.forEach.call(I.querySelectorAll(".ed-work"), function(t) {
-                var n = function(e) {
-                    return t.querySelector('[name="' + e + '"]').value.trim();
-                };
-                (n("title") || n("summary")) && e.push({
-                    year: n("year"),
-                    title: n("title"),
-                    summary: n("summary"),
-                    tag: n("tag"),
-                    metric: n("metric"),
-                    link: n("link"),
-                    image: n("image"),
-                    detail: n("detail")
+        var A = document.getElementById("editor"), I = document.getElementById("edWorks"), L = document.getElementById("edStats");
+        var saveBtn = document.getElementById("saveBtn");
+        var editStatus = document.getElementById("editStatus");
+        var roleDialog = document.getElementById("roleDialog");
+        var loginPanel = document.getElementById("loginPanel");
+        var acctPanel = document.getElementById("acctPanel");
+        var pwPanel = document.getElementById("pwPanel");
+        var roleTitle = document.getElementById("roleTitle");
+        var roleSub = document.getElementById("roleSub");
+        var roleBtn = document.getElementById("roleBtn");
+        var pwWarn = document.getElementById("pwWarn");
+        var toastEl = document.getElementById("toast");
+        var loginSubmit = document.getElementById("loginSubmit");
+        var loginErr = document.getElementById("loginErr");
+        var pwSubmit = document.getElementById("pwSubmit");
+        var pwErr = document.getElementById("pwErr");
+        var logoutBtn = document.getElementById("logoutBtn");
+        var toastTimer = 0;
+        var roleState = { role: "visitor", username: "", defaultPassword: false };
+        var NOTICE_VISITOR = "当前为示例内容 — 站主登录后可编辑并发布。";
+        var NOTICE_ADMIN = "当前为示例内容 — 点「编辑内容」发布后即可消失。";
+
+        function toast(msg, kind) {
+            if (!toastEl) return;
+            toastEl.textContent = msg;
+            toastEl.classList.toggle("is-err", kind === "err");
+            toastEl.classList.add("show");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(function() {
+                toastEl.classList.remove("show");
+            }, kind === "err" ? 4200 : 3000);
+        }
+
+        function api(path, opts) {
+            opts = opts || {};
+            var headers = { Accept: "application/json" };
+            var init = { method: opts.method || "GET", headers: headers, credentials: "same-origin", cache: "no-store" };
+            if (opts.body !== undefined) {
+                headers["Content-Type"] = "application/json";
+                init.body = JSON.stringify(opts.body);
+            }
+            if (init.method !== "GET") headers["X-Requested-With"] = "ps-admin";
+            return fetch("/api" + path, init).then(function(res) {
+                return res.text().then(function(text) {
+                    var data = {};
+                    try {
+                        data = text ? JSON.parse(text) : {};
+                    } catch (err) {
+                        data = {};
+                    }
+                    if (!res.ok) {
+                        var e = new Error(data.error || (res.status === 429 ? "尝试次数过多，请稍后再试" : "请求失败，请稍后重试"));
+                        e.status = res.status;
+                        e.code = data.code || "";
+                        throw e;
+                    }
+                    return data;
                 });
-            }), t = [], Array.prototype.forEach.call(L.querySelectorAll(".ed-stat"), function(e) {
-                var n = e.querySelector('[name="sv"]').value.trim(), a = e.querySelector('[name="ss"]').value.trim(), i = e.querySelector('[name="sl"]').value.trim();
-                (n || i) && t.push({
-                    value: n,
-                    suffix: a,
-                    label: i
+            }, function() {
+                var netErr = new Error("无法连接服务，请检查网络或通过本地服务访问");
+                netErr.status = 0;
+                netErr.code = "NETWORK";
+                throw netErr;
+            });
+        }
+
+        function setBusy(btn, busy, label) {
+            if (!btn) return;
+            btn.disabled = !!busy;
+            if (label) btn.textContent = label;
+        }
+
+        function animateDialog(dlg) {
+            var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            window.gsap && !reduce && window.gsap.fromTo(dlg, { opacity: 0, scale: .97, y: 12 }, { opacity: 1, scale: 1, y: 0, duration: .25, ease: "power3.out", overwrite: "auto", clearProps: "transform,opacity" });
+        }
+
+        function applyRole() {
+            var isAdmin = roleState.role === "admin";
+            document.documentElement.setAttribute("data-role", isAdmin ? "admin" : "visitor");
+            if (roleBtn) {
+                roleBtn.classList.toggle("is-admin", isAdmin);
+                roleBtn.setAttribute("aria-label", isAdmin ? "管理员模式 · 打开管理员面板" : "站主登录");
+                roleBtn.textContent = "";
+                if (isAdmin) {
+                    var dot = q("span", "role-dot");
+                    dot.setAttribute("aria-hidden", "true");
+                    roleBtn.appendChild(dot);
+                    roleBtn.appendChild(document.createTextNode("管理员"));
+                } else {
+                    roleBtn.appendChild(document.createTextNode("站主登录"));
+                }
+            }
+            var notice = document.getElementById("demoNoticeText");
+            if (notice) notice.textContent = isAdmin ? NOTICE_ADMIN : NOTICE_VISITOR;
+            if (!isAdmin && A && A.open) A.close();
+        }
+
+        function refreshSession() {
+            if (!/^https?:$/.test(location.protocol)) {
+                if (roleBtn) roleBtn.hidden = true;
+                applyRole();
+                return Promise.resolve();
+            }
+            return api("/auth/session").then(function(data) {
+                roleState = { role: data.authenticated ? "admin" : "visitor", username: data.username || "", defaultPassword: !!data.defaultPassword };
+                applyRole();
+            }, function() {
+                roleState = { role: "visitor", username: "", defaultPassword: false };
+                applyRole();
+            });
+        }
+
+        function showRolePanel(panel, note) {
+            if (!roleDialog) return;
+            loginPanel.hidden = panel !== "login";
+            acctPanel.hidden = panel !== "acct";
+            pwPanel.hidden = panel !== "pw";
+            if (panel === "login") {
+                roleTitle.textContent = "站主登录";
+                roleSub.textContent = "仅站主可登录并修改内容；访客无需登录，直接浏览。";
+                loginErr.textContent = note || "";
+            } else if (panel === "acct") {
+                roleTitle.textContent = "管理员模式";
+                roleSub.textContent = "已登录 " + (roleState.username || "admin") + " · 仅你可修改并发布内容";
+                pwWarn.hidden = !roleState.defaultPassword;
+                setBusy(loginSubmit, false, "登录");
+                setBusy(pwSubmit, false, "确认重置");
+                setBusy(logoutBtn, false);
+            } else {
+                roleTitle.textContent = "重置密码";
+                roleSub.textContent = "验证当前账号与密码后设置新密码";
+                pwErr.textContent = note || "";
+            }
+        }
+
+        function openRoleDialog(panel, focusName, note) {
+            if (!roleDialog) return;
+            showRolePanel(panel, note);
+            if (!roleDialog.open) {
+                roleDialog.showModal();
+                updateDialogLock();
+            }
+            var root = panel === "login" ? loginPanel : panel === "pw" ? pwPanel : acctPanel;
+            var target = focusName && root.querySelector('[name="' + focusName + '"]');
+            if (!target && panel === "acct") target = document.getElementById("openEditBtn");
+            target && target.focus();
+        }
+
+        roleBtn && roleBtn.addEventListener("click", function() {
+            if (roleState.role === "admin") {
+                openRoleDialog("acct");
+            } else {
+                loginPanel.reset();
+                openRoleDialog("login", "username");
+            }
+        });
+
+        if (roleDialog) {
+            document.getElementById("roleClose").addEventListener("click", function() { roleDialog.close(); });
+            document.getElementById("loginCancel").addEventListener("click", function() { roleDialog.close(); });
+            document.getElementById("pwCancel").addEventListener("click", function() { showRolePanel("acct"); });
+            document.getElementById("pwBack").addEventListener("click", function() {
+                showRolePanel("acct");
+                var back = document.getElementById("openEditBtn");
+                back && back.focus();
+            });
+            roleDialog.addEventListener("click", function(ev) { ev.target === roleDialog && roleDialog.close(); });
+            roleDialog.addEventListener("close", function() {
+                loginPanel.reset();
+                pwPanel.reset();
+                loginErr.textContent = "";
+                pwErr.textContent = "";
+                setBusy(loginSubmit, false, "登录");
+                setBusy(pwSubmit, false, "确认重置");
+                setBusy(logoutBtn, false);
+            });
+        }
+
+        loginPanel && loginPanel.addEventListener("submit", function(ev) {
+            ev.preventDefault();
+            var u = loginPanel.elements.username.value.trim(), p = loginPanel.elements.password.value;
+            if (!u || !p) {
+                loginErr.textContent = "请输入账号和密码";
+                (!u ? loginPanel.elements.username : loginPanel.elements.password).focus();
+                return;
+            }
+            loginErr.textContent = "";
+            setBusy(loginSubmit, true, "登录中…");
+            api("/auth/login", { method: "POST", body: { username: u, password: p } }).then(function(data) {
+                roleState = { role: "admin", username: data.username || u, defaultPassword: !!data.defaultPassword };
+                applyRole();
+                loginPanel.elements.password.value = "";
+                openRoleDialog("acct");
+            }, function(err) {
+                loginErr.textContent = err && err.message ? err.message : "登录失败，请稍后重试";
+                setBusy(loginSubmit, false, "登录");
+                loginPanel.elements.password.select();
+            });
+        });
+
+        pwPanel && pwPanel.addEventListener("submit", function(ev) {
+            ev.preventDefault();
+            var uname = pwPanel.elements.username.value.trim(), cur = pwPanel.elements.current.value, nw = pwPanel.elements.next.value, cf = pwPanel.elements.confirm.value;
+            function fail(msg, field) {
+                pwErr.textContent = msg;
+                field && field.focus();
+            }
+            if (!uname || !cur || !nw) return fail("请填写账号、当前密码和新密码", !uname ? pwPanel.elements.username : (!cur ? pwPanel.elements.current : pwPanel.elements.next));
+            if (nw.length < 6) return fail("新密码至少 6 位", pwPanel.elements.next);
+            if (nw === cur) return fail("新密码不能与当前密码相同", pwPanel.elements.next);
+            if (nw !== cf) return fail("两次输入的新密码不一致", pwPanel.elements.confirm);
+            pwErr.textContent = "";
+            setBusy(pwSubmit, true, "提交中…");
+            api("/auth/password", { method: "POST", body: { username: uname, currentPassword: cur, newPassword: nw } }).then(function() {
+                roleState.defaultPassword = false;
+                roleDialog.close();
+                toast("密码已重置，其他设备上的登录已失效");
+            }, function(err) {
+                if (err && err.status === 401 && (err.code === "UNAUTHENTICATED" || err.code === "SESSION_EXPIRED")) {
+                    roleState = { role: "visitor", username: "", defaultPassword: false };
+                    applyRole();
+                    openRoleDialog("login", "username", "登录已失效，请重新登录");
+                    return;
+                }
+                pwErr.textContent = err && err.message ? err.message : "重置失败，请稍后重试";
+                setBusy(pwSubmit, false, "确认重置");
+            });
+        });
+
+        document.getElementById("openEditBtn").addEventListener("click", function() {
+            if (roleState.role !== "admin") {
+                openRoleDialog("login", "username");
+                return;
+            }
+            roleDialog.close();
+            openEditor();
+        });
+
+        document.getElementById("openPwBtn").addEventListener("click", function() {
+            pwPanel.reset();
+            pwPanel.elements.username.value = roleState.username || "admin";
+            showRolePanel("pw");
+            pwPanel.elements.current.focus();
+        });
+
+        logoutBtn && logoutBtn.addEventListener("click", function() {
+            setBusy(logoutBtn, true);
+            api("/auth/logout", { method: "POST" }).then(function() {
+                roleState = { role: "visitor", username: "", defaultPassword: false };
+                applyRole();
+                roleDialog.close();
+                toast("已退出登录，当前为访客模式");
+            }, function(err) {
+                setBusy(logoutBtn, false);
+                if (err && err.status) {
+                    roleState = { role: "visitor", username: "", defaultPassword: false };
+                    applyRole();
+                    roleDialog.close();
+                    toast("已退出登录，当前为访客模式");
+                } else {
+                    toast("退出失败，请检查网络后重试", "err");
+                }
+            });
+        });
+
+        function renderEditorStats(stats) {
+            L.textContent = "";
+            for (var t = Math.max(3, Array.isArray(stats) ? stats.length : 0), n = 0; n < t; n++) {
+                var a = stats && stats[n] || {}, i = q("div", "ed-stat"), l = q("div", "ed-grid-3");
+                l.appendChild(O("sv", "数字", a.value)), l.appendChild(O("ss", "单位", a.suffix)), l.appendChild(O("sl", "说明", a.label)), i.appendChild(l), L.appendChild(i);
+            }
+        }
+
+        function renderEditorWorks(works) {
+            I.textContent = "";
+            for (var t = Math.max(3, Array.isArray(works) ? works.length : 0), n = 0; n < t; n++) {
+                var a = works && works[n] || {}, i = q("div", "ed-work");
+                i.appendChild(q("div", "ed-work-title", "作品 " + (n + 1)));
+                var l = q("div", "ed-grid");
+                l.appendChild(O("year", "年份", a.year)), l.appendChild(O("tag", "标签", a.tag)), l.appendChild(O("metric", "结果数字（如“3 周上线”）", a.metric)), l.appendChild(O("link", "项目网址（可选）", a.link)), l.appendChild(O("image", "截图路径（可选，如 images/1.png）", a.image)), i.appendChild(l), i.appendChild(O("title", "标题", a.title)), i.appendChild(O("summary", "一句话摘要", a.summary)), i.appendChild(O("detail", "详情说明", a.detail, 2)), I.appendChild(i);
+            }
+        }
+
+        function openEditor() {
+            if (roleState.role !== "admin") {
+                openRoleDialog("login", "username");
+                return;
+            }
+            if (!A || "function" != typeof A.showModal) return;
+            var data = window.SITE_CONTENT || {};
+            var values = {
+                name: data.name,
+                monogram: data.monogram,
+                role: data.role,
+                status: data.status,
+                statement: data.statement,
+                highlight: data.highlight,
+                intro: data.intro,
+                now: data.now,
+                about: data.about,
+                skills: (data.skills || []).join("\n"),
+                more: (data.more || []).join("\n"),
+                email: data.email,
+                footer: data.footer,
+                l1label: data.links && data.links[0] && data.links[0].label,
+                l1url: data.links && data.links[0] && data.links[0].url,
+                l2label: data.links && data.links[1] && data.links[1].label,
+                l2url: data.links && data.links[1] && data.links[1].url
+            };
+            Object.keys(values).forEach(function(key) {
+                var input = A.querySelector('[name="' + key + '"]');
+                if (input) input.value = values[key] == null ? "" : String(values[key]);
+            });
+            renderEditorStats(data.stats);
+            renderEditorWorks(data.works);
+            setBusy(saveBtn, false, "保存并发布");
+            if (editStatus) editStatus.textContent = "";
+            if (!A.open) {
+                A.showModal();
+                updateDialogLock();
+                animateDialog(A);
+            }
+            var first = A.querySelector('[name="name"]');
+            first && first.focus();
+        }
+
+        function collectEditor() {
+            var works = [], stats = [], links = [];
+            Array.prototype.forEach.call(I.querySelectorAll(".ed-work"), function(el) {
+                function val(name) {
+                    return el.querySelector('[name="' + name + '"]').value.trim();
+                }
+                (val("title") || val("summary")) && works.push({
+                    year: val("year"), title: val("title"), summary: val("summary"), tag: val("tag"),
+                    metric: val("metric"), link: val("link"), image: val("image"), detail: val("detail")
                 });
-            }), n = [], R("l1label") && R("l1url") && n.push({
-                label: R("l1label"),
-                url: R("l1url")
-            }), R("l2label") && R("l2url") && n.push({
-                label: R("l2label"),
-                url: R("l2url")
-            }), {
-                name: R("name"),
-                monogram: R("monogram"),
-                role: R("role"),
-                statement: R("statement"),
-                highlight: R("highlight"),
-                intro: R("intro"),
-                status: R("status"),
-                now: R("now"),
-                stats: t,
-                about: R("about"),
-                skills: R("skills").split(/\r?\n/).map(function(e) {
-                    return e.trim();
-                }).filter(Boolean),
-                more: R("more").split(/\r?\n/).map(function(e) {
-                    return e.trim();
-                }).filter(Boolean),
-                works: e,
-                email: R("email"),
-                links: n,
-                footer: R("footer")
-            }), null, 2) + ";\n", i = URL.createObjectURL(new Blob([
-                a
-            ], {
-                type: "text/javascript;charset=utf-8"
-            })), l = document.createElement("a");
-            l.href = i, l.download = "content.js", document.body.appendChild(l), l.click(), document.body.removeChild(l), setTimeout(function() {
-                URL.revokeObjectURL(i);
-            }, 1500);
-            var r = document.getElementById("downloadBtn");
-            r.textContent = "已下载，覆盖 content.js 即可", setTimeout(function() {
-                r.textContent = "下载配置";
-            }, 2200);
-        })) : editBtnEl && (editBtnEl.hidden = !0);
+            });
+            Array.prototype.forEach.call(L.querySelectorAll(".ed-stat"), function(el) {
+                var v = el.querySelector('[name="sv"]').value.trim(), sfx = el.querySelector('[name="ss"]').value.trim(), lb = el.querySelector('[name="sl"]').value.trim();
+                (v || lb) && stats.push({ value: v, suffix: sfx, label: lb });
+            });
+            R("l1label") && R("l1url") && links.push({ label: R("l1label"), url: R("l1url") });
+            R("l2label") && R("l2url") && links.push({ label: R("l2label"), url: R("l2url") });
+            return {
+                name: R("name"), monogram: R("monogram"), role: R("role"), statement: R("statement"), highlight: R("highlight"), intro: R("intro"), status: R("status"), now: R("now"),
+                stats: stats, about: R("about"),
+                skills: R("skills").split(/\r?\n/).map(function(s) { return s.trim(); }).filter(Boolean),
+                more: R("more").split(/\r?\n/).map(function(s) { return s.trim(); }).filter(Boolean),
+                works: works, email: R("email"), links: links, footer: R("footer")
+            };
+        }
+
+        if (A) {
+            document.getElementById("closeBtn").addEventListener("click", function() { A.close(); });
+            document.getElementById("cancelBtn").addEventListener("click", function() { A.close(); });
+            A.addEventListener("click", function(ev) { ev.target === A && A.close(); });
+        }
+
+        saveBtn && saveBtn.addEventListener("click", function() {
+            if (saveBtn.disabled) return;
+            if (roleState.role !== "admin") {
+                A.close();
+                openRoleDialog("login", "username", "请先登录管理员账号");
+                return;
+            }
+            setBusy(saveBtn, true, "保存中…");
+            api("/content", { method: "PUT", body: collectEditor() }).then(function() {
+                try { sessionStorage.setItem("ps_flash", "已保存并发布 · 访客刷新即可看到"); } catch (err) {}
+                location.reload();
+            }, function(err) {
+                if (err && err.status === 401) {
+                    roleState = { role: "visitor", username: "", defaultPassword: false };
+                    applyRole();
+                    if (A.open) A.close();
+                    openRoleDialog("login", "username", "登录已失效，请重新登录后再保存");
+                    return;
+                }
+                setBusy(saveBtn, false, "保存并发布");
+                toast(err && err.message ? err.message : "保存失败，请稍后重试", "err");
+            });
+        });
+
+        refreshSession().then(function() {
+            var flash = "";
+            try {
+                flash = sessionStorage.getItem("ps_flash") || "";
+                sessionStorage.removeItem("ps_flash");
+            } catch (err) {}
+            if (flash) toast(flash);
+        });
     }
     function updateDialogLock() {
         var d = document.documentElement, hasOpen = !!document.querySelector("dialog[open]");
