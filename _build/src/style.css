@@ -2336,3 +2336,7 @@ html.dlg-locked {
   .auth .ed-head, .auth .auth-body { padding-left: 20px; padding-right: 20px; }
   .auth .ed-body input { font-size: 16px; }
 }
+
+/* 弹窗内原生滚动豁免 Lenis（data-lenis-prevent）；弹窗外框自身不画焦点蓝框 */
+.modal, .editor { overscroll-behavior: contain; }
+dialog:focus, dialog:focus-visible { outline: none; }
