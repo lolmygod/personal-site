@@ -129,6 +129,41 @@ test('Cookie 安全属性、HTTPS 代理下 Secure、伪造/篡改签名拒绝',
   const authed = await call('GET', '/api/auth/session', { cookie: httpsCookie });
   assert.equal((await authed.json()).authenticated, true);
 
+  // 反代改写 X-Forwarded-Host 为内部域名时，只要 Origin 命中 Host 或转发链任一域名就应放行；外地域名仍拒绝
+  const rewritten = await call('POST', '/api/auth/login', {
+    body: { username: 'admin', password: '123456' },
+    headers: { ...MUT, origin: 'https://internal.sandbox.local', 'x-forwarded-host': 'internal.sandbox.local', 'x-forwarded-proto': 'https' },
+  });
+  assert.equal(rewritten.status, 200);
+  const evilOrigin = await call('POST', '/api/auth/login', {
+    body: { username: 'admin', password: '123456' },
+    headers: { ...MUT, origin: 'https://evil.example', 'x-forwarded-host': 'internal.sandbox.local', 'x-forwarded-proto': 'https' },
+  });
+  assert.equal(evilOrigin.status, 403);
+
+  // 模拟 WorkBuddy 网关：Host 被改写为 127.0.0.1、无 X-Forwarded-Host、X-Forwarded-Proto=https，配置 SITE_PUBLIC_HOST 后仅放行该域名
+  const proxyApp = await createApp({ store, rootDir: ROOT, quiet: true, publicOrigins: ['my-personal-site-91364.app.workbuddy.host'] });
+  const proxySrv = proxyApp.listen(0, '127.0.0.1');
+  await new Promise((r) => proxySrv.once('listening', r));
+  const proxyBase = 'http://127.0.0.1:' + proxySrv.address().port;
+  try {
+    const proxyLogin = await fetch(proxyBase + '/api/auth/login', {
+      method: 'POST',
+      headers: { ...MUT, 'content-type': 'application/json', origin: 'https://my-personal-site-91364.app.workbuddy.host', 'x-forwarded-proto': 'https' },
+      body: JSON.stringify({ username: 'admin', password: '123456' }),
+    });
+    assert.equal(proxyLogin.status, 200);
+    const proxyEvil = await fetch(proxyBase + '/api/auth/login', {
+      method: 'POST',
+      headers: { ...MUT, 'content-type': 'application/json', origin: 'https://evil.example', 'x-forwarded-proto': 'https' },
+      body: JSON.stringify({ username: 'admin', password: '123456' }),
+    });
+    assert.equal(proxyEvil.status, 403);
+  } finally {
+    proxySrv.closeAllConnections();
+    await new Promise((r) => proxySrv.close(() => r()));
+  }
+
   // 篡改 payload 保留旧签名 → 拒绝
   const rawPair = httpLogin.headers.getSetCookie().find((s) => s.startsWith('ps_session=')).split(';')[0];
   const [name, val] = rawPair.split('=');

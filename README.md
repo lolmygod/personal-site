@@ -184,11 +184,19 @@ npm start          # → http://127.0.0.1:3000
 
 **实测性能（本机回环，进程内服务）**：`GET /` 平均 0.82 ms（p95 1.46 ms，约 1214 req/s）；`GET /content.js` 平均 0.57 ms（p95 0.68 ms，约 1759 req/s）；`GET /api/auth/session` 平均 0.64 ms；Argon2id 登录校验平均 8.46 ms（p95 10.46 ms）。错密码平均耗时 6.5 ms vs 错账号 6.6 ms（dummy hash 拉平时序，账号枚举信号极弱）。
 
-**上线前仍需知道的 4 个残余风险（本地测不了，要上线后在真实沙箱确认）**：
-1. **重部署时沙箱文件系统是否保留 `data/site.db`**：沙箱重发如果是全新容器，后台改的内容会回退到仓库 `content.js`、密码回退到 `123456`。上线后需要确认（若重部署丢库，之后应同步更新仓库 `content.js` 再发）。
-2. **原链接 `?sharecode=ODFCXCOQDR` 与平台反代 Cookie 行为**：由静态托管切换为 Node HTTP 服务后，链接和 sharecode 机制需在线上实测一次（本地模拟无法覆盖 WorkBuddy 网关层）。
-3. `cookie-session` 是无状态签名 Cookie：「退出登录」清当前浏览器 Cookie；若 Cookie 已外泄，**改密**（而非退出）才会立即吊销全部会话。
-4. 页面静态 `<title>` / OG meta 仍是构建时写入的（运行时浏览器标题由 JS 更新）；爬虫 OG 要跟随最新站名时，需更新 `content.js` 后跑 `npm run build`。
+### 线上发布与真实网关验证（2027-01-01，已发布）
+
+发布方式：`workbuddy_sites_deploy` 以 `language=node`、`PORT=3000`、`startCmd="SITE_PUBLIC_HOST=my-personal-site-91364.app.workbuddy.host npm start"` 发布到原链接，**HTTP 服务稳定运行**。
+
+- **线上抓出并修掉的代理兼容问题**：WorkBuddy 反代把 `Host` 改写成 `127.0.0.1`、`X-Forwarded-Proto: https`，且**不传 `X-Forwarded-Host`**，导致浏览器发来的 `Origin: https://my-personal-site-91364.app.workbuddy.host` 被同源校验拦成 `CSRF_BLOCKED`。修复：`server/app.mjs` 支持 `SITE_PUBLIC_HOST` / `SITE_PUBLIC_ORIGINS` 显式声明对外域名（并保留未配置时的回环兜底）；`tests/security.test.mjs` 新增模拟该网关头的回归用例。
+- **以后重新发布必须带上** `startCmd="SITE_PUBLIC_HOST=my-personal-site-91364.app.workbuddy.host npm start"`（否则会退化到回环兜底，虽然仍能用但同源白名单不再精确锁定域名）。
+- **线上实测结论**：接口 + 安全 20/20（分享链接/CSP/`__wb_rsc`/静态白名单 11 路径全拦/访客态/错密码 401/`admin/123456` 登录 200/Cookie `HttpOnly+SameSite=Lax+Secure`/幂等保存 200/错当前密码 401/改密→旧 Cookie 失效→改回 123456）、真实无头 Edge UI **14/14**（访客、登录、编辑器回填与保存、重置密码前端校验、退出清 Cookie、深色主题、390 移动端、CSP 0 违规、0 异常、0 `console.error`、analytics/GSAP/Lenis 全加载）。
+- **数据持久化已在线上验证**：多次重新发布之间 `data/site.db` 中保存的内容与密码均保留（复用同一沙箱）。
+- 线上已完成一次改密闭环并改回 `admin / 123456`，因此「仍在使用初始密码」的提示标记已清除；**请尽快改成自己的密码**。
+
+**仍需注意的 2 点**：
+1. `cookie-session` 是无状态签名 Cookie：「退出登录」清当前浏览器 Cookie；若 Cookie 已外泄，**改密**（而非退出）才会立即吊销全部会话。
+2. 页面静态 `<title>` / OG meta 仍是构建时写入的（运行时浏览器标题由 JS 更新）；爬虫 OG 要跟随最新站名时，需更新 `content.js` 后跑 `npm run build` 并重新发布。
 
 ## 2026-12-31 稳定性与无障碍优化（v21）
 

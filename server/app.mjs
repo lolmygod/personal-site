@@ -64,8 +64,17 @@ function safeDecode(p) {
   }
 }
 
-export async function createApp({ store, rootDir, quiet = false }) {
+export async function createApp({ store, rootDir, quiet = false, publicOrigins } = {}) {
   const log = quiet ? () => {} : (...args) => console.log(...args);
+  // 反代把 Host 改写成 127.0.0.1 且不传 X-Forwarded-Host 时，用 SITE_PUBLIC_HOST / SITE_PUBLIC_ORIGINS 显式声明对外域名
+  const originInput = Array.isArray(publicOrigins)
+    ? publicOrigins.join(',')
+    : publicOrigins || process.env.SITE_PUBLIC_ORIGINS || process.env.SITE_PUBLIC_HOST || '';
+  const configuredOrigins = originInput
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => (/^https?:\/\//i.test(s) ? s.replace(/\/+$/, '') : 'https://' + s.replace(/\/+$/, '')));
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -146,9 +155,26 @@ export async function createApp({ store, rootDir, quiet = false }) {
       let ok = false;
       try {
         const u = new URL(origin);
-        const host = req.get('x-forwarded-host') || req.get('host');
-        const proto = String(req.get('x-forwarded-proto') || req.protocol || '').split(',')[0].trim();
-        ok = u.host === host && u.protocol === proto + ':';
+        // 反代可能改写 Host / X-Forwarded-Host / X-Forwarded-Proto（如 WorkBuddy 网关）；
+        // 同源判据允许与 Host 或 X-Forwarded-Host 任一匹配，协议按转发链判断。
+        const hosts = [req.get('host'), req.get('x-forwarded-host')]
+          .filter(Boolean)
+          .flatMap((h) => String(h).split(','))
+          .map((h) => h.trim());
+        const protos = [req.protocol, req.get('x-forwarded-proto')]
+          .filter(Boolean)
+          .flatMap((p) => String(p).split(','))
+          .map((p) => p.trim());
+        ok =
+          (u.protocol === 'https:' || u.protocol === 'http:') &&
+          (configuredOrigins.includes(u.origin) ||
+            (hosts.includes(u.host) && protos.includes(u.protocol.slice(0, -1))) ||
+            // 未显式配置对外域名、但网关将 Host 改写成回环地址并转发 HTTPS 时的兜底
+            (configuredOrigins.length === 0 &&
+              protos.includes('https') &&
+              u.protocol === 'https:' &&
+              hosts.length > 0 &&
+              hosts.every((h) => /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(h))));
       } catch (err) {
         ok = false;
       }
